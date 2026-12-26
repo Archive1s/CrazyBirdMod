@@ -53,7 +53,7 @@ public partial class App : Application
 
     static void Crash(Exception e)
     {
-        try { File.AppendAllText(Path.Combine(Profile.Root, "crash.log"), $"{DateTime.Now:s}\n{e}\n\n"); } catch (IOException) { }
+        try { File.AppendAllText(Path.Combine(Profile.Root, "crash.log"), $"{DateTime.Now:s}\n{e}\n\n"); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
         Dialogs.Message("Something went wrong", $"{e.Message}\n\nYour mods and settings are safe. The details were saved to crash.log next to the program.");
     }
 

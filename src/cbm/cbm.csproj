@@ -9,7 +9,7 @@
     <RollForward>LatestMajor</RollForward>
     <AssemblyName>cbm</AssemblyName>
     <RootNamespace>CrazyBirdMod.Console</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Company>CrazyBirdMod</Company>
     <Product>CrazyBirdMod</Product>
     <ApplicationIcon>..\CrazyBirdMod\Data\icon.ico</ApplicationIcon>

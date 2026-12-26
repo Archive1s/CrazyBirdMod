@@ -166,7 +166,7 @@ static class GameCommands
     }
     static int Where(Args a)
     {
-        var dir = string.Join(" ", a.Rest()); if (dir != "") { dir = Path.GetFullPath(dir.Trim('"')); if (File.Exists(dir)) dir = Path.GetDirectoryName(dir); if (!GameFinder.IsGame(dir)) throw new ModException($"{dir} isn't the folder of Angry Birds Star Wars II. It holds {GameFinder.Exe}."); Shared.Profile.GamePath = dir; Shared.Profile.Save(); }
+        var dir = string.Join(" ", a.Rest()); if (dir != "") { Shared.Profile.GamePath = GameFinder.Choose(dir.Trim('"')); Shared.Profile.Save(); }
         if (a.Json) Program.Print(new JsonObject { ["ok"] = GameFinder.IsGame(Shared.Profile.GamePath), ["game"] = Shared.Profile.GamePath, ["mods"] = CrazyBirdMod.Core.Profile.ModsDir }); else Out.WriteLine($"Game: {Game}\nMods: {CrazyBirdMod.Core.Profile.ModsDir}"); return 0;
     }
 

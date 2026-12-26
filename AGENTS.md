@@ -23,7 +23,7 @@ How to work:
 To share a mod: `cbm compile <mod>` checks it and makes one `.cbm` file in `Compiled mods/`. Others import that file.
 
 - `Mods/` holds the mods. The cheat menu (`Mods/cheat_menu`, or https://github.com/Archive1s/CrazyBirdMod-Cheat-Menu) is a mod too, and a good example for scripts. `Play/` is built by the program, don't change anything in it.
-- Never change the original game. `cbm game` says where it is.
+- Never change the original game. `cbm game` says where it is and `cbm game "<folder>"` sets it. The loader finds the game by itself when it is in the same folder, next to it or installed.
 - Only use `cbm play` when the person wants to play: it opens the game.
 - Leave the game's registration check alone.
 - `src/` is the program itself: `src/CrazyBirdMod` is the window and the shared core, `src/cbm` the command line.

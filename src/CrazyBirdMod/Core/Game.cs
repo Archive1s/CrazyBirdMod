@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Win32;
 
 namespace CrazyBirdMod.Core;
 
@@ -161,8 +162,15 @@ public sealed class Profile
     public Dictionary<string, Dictionary<string, double>> TuneMaterials { get; set; } = new();
     public Dictionary<string, Dictionary<string, JsonNode>> ModSettings { get; set; } = new();
 
-    public static string Root { get; } = FindRoot();
-    static string FindRoot() => Environment.GetEnvironmentVariable("CBM_ROOT") is { Length: > 0 } r ? r : Path.GetDirectoryName(Environment.ProcessPath);
+    /// <summary>The folder of the program. The game is looked for here and right next to it.</summary>
+    public static string Home { get; } = Environment.GetEnvironmentVariable("CBM_ROOT") is { Length: > 0 } r ? r : Path.GetDirectoryName(Environment.ProcessPath);
+    /// <summary>Where settings, mods and the modded copy are kept: next to the program, or in the user's own folder when Windows protects that place, like Program Files.</summary>
+    public static string Root { get; } = Writable(Home) ? Home : Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrazyBirdMod")).FullName;
+    static bool Writable(string dir)
+    {
+        try { using var f = new FileStream(Path.Combine(dir, $"CrazyBirdMod {Environment.ProcessId}.tmp"), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose); return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
     public static string FilePath => Path.Combine(Root, "CrazyBirdMod.json");
     public static string ModsDir => Path.Combine(Root, "Mods");
     public static string SaveDir => GameCopy.Main.SaveDir;
@@ -214,14 +222,40 @@ public sealed record GameCopy(string Dir, string SaveName)
 public static class GameFinder
 {
     public const string Exe = "AngryBirdsStarWarsII.exe";
-    public static bool IsGame(string dir) => !string.IsNullOrEmpty(dir) && File.Exists(Path.Combine(dir, Exe)) && File.Exists(Path.Combine(dir, "data", "scripts_common", "gamelogic.lua"));
-    public static string Find()
+    public static bool IsGame(string dir) => !string.IsNullOrEmpty(dir) && File.Exists(Path.Combine(dir, Exe)) && File.Exists(Path.Combine(dir, "data", "scripts_common", "gamelogic.lua")) && !IsCopy(dir);
+    /// <summary>The modded copy looks like a game too, but mods must never be built from it.</summary>
+    static bool IsCopy(string dir) => File.Exists(Path.Combine(dir, Builder.Marker));
+
+    /// <summary>The game in this folder or in one of the folders inside it. Null when there is none.</summary>
+    static string In(string dir)
     {
-        var pf = new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) };
-        var c = new List<string> { Profile.Root };
-        c.AddRange(Directory.EnumerateDirectories(Profile.Root).Where(d => Path.GetFileName(d) != "Play"));
-        foreach (var p in pf) c.Add(Path.Combine(p, "Rovio Entertainment Ltd", "Angry Birds Star Wars II"));
-        return c.FirstOrDefault(IsGame);
+        if (string.IsNullOrEmpty(dir)) return null; if (IsGame(dir)) return dir;
+        try { return Directory.EnumerateDirectories(dir).FirstOrDefault(IsGame); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+    /// <summary>Looks where the program is, right next to it and around it, then where the game was installed.</summary>
+    public static string Find() => In(Profile.Home) ?? In(Path.GetDirectoryName(Profile.Home)) ?? Installed().Select(In).FirstOrDefault(d => d != null);
+
+    /// <summary>The folder of the game somebody means when they choose this one. The exe itself, a folder inside the game or the one around it are fine too.</summary>
+    public static string Choose(string path)
+    {
+        path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)); if (File.Exists(path)) path = Path.GetDirectoryName(path);
+        if (IsCopy(path)) throw new ModException("That is the modded copy that CrazyBirdMod makes for itself. Choose the folder of the original game.");
+        return In(path) ?? (Path.GetDirectoryName(path) is { } up && IsGame(up) ? up : throw new ModException($"Angry Birds Star Wars II isn't in {path}. Choose the folder that holds {Exe}."));
+    }
+
+    /// <summary>Where the installer of the game says it put it, and where it usually goes.</summary>
+    static IEnumerable<string> Installed()
+    {
+        var found = new List<string>();
+        foreach (var hive in new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser }) foreach (var view in new[] { RegistryView.Registry32, RegistryView.Registry64 })
+            try
+            {
+                using var root = RegistryKey.OpenBaseKey(hive, view); using var list = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"); if (list == null) continue;
+                foreach (var name in list.GetSubKeyNames()) { using var k = list.OpenSubKey(name); if (k?.GetValue("DisplayName") is string n && n.StartsWith("Angry Birds Star Wars II", StringComparison.OrdinalIgnoreCase) && k.GetValue("InstallLocation") is string { Length: > 0 } at) found.Add(Path.TrimEndingDirectorySeparator(at.Trim('"'))); }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        foreach (var p in new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles }) found.Add(Path.Combine(Environment.GetFolderPath(p), "Rovio Entertainment Ltd", "Angry Birds Star Wars II"));
+        return found;
     }
     public static bool AnyRunning() => Process.GetProcessesByName("AngryBirdsStarWarsII").Length > 0;
 }

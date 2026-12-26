@@ -36,9 +36,11 @@ A mod is made for one game, and its page says which one. The [Cheat menu](https:
 
 You need 64-bit Windows 10 or 11, your own copy of a game that works (for now that is Angry Birds Star Wars II), and the [.NET Desktop Runtime 8 or newer](https://dotnet.microsoft.com/download/dotnet/8.0).
 
-1. Download the zip from [Releases](../../releases) and unpack it into a folder of its own.
-2. Start `CrazyBirdMod.exe`. If it doesn't find your game, choose its folder in Settings. The programs aren't signed, so Windows may ask before the first start.
+1. Download the zip from [Releases](../../releases) and unpack it into the folder of the game, or into a folder next to it.
+2. Start `CrazyBirdMod.exe`. It finds the game by itself. If yours is somewhere else, choose its folder in Settings. The programs aren't signed, so Windows may ask before the first start.
 3. Press *Add mod*, choose a mod and press *Play*.
+
+The loader makes a folder called `Play` for the modded game by itself. The original game isn't changed, and you can delete `Play` whenever the game is closed.
 
 A good first mod for Star Wars II is the [Cheat menu](https://github.com/Archive1s/CrazyBirdMod-Cheat-Menu): over 1,000 cheats and debug tools on the Delete key.
 

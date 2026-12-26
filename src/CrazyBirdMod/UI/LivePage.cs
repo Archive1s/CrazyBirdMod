@@ -61,10 +61,10 @@ public sealed class SettingsPage : ContentControl
         Add(Ui.Title("Settings")); Add(Ui.Heading("Game"));
         Add(Ui.Row("Angry Birds Star Wars II", State.HasGame ? p.GamePath : "Not found yet. Choose the folder that holds AngryBirdsStarWarsII.exe.", Ui.Button("Choose folder", () =>
         {
-            var d = new OpenFolderDialog { Title = "Choose the game's folder" }; if (d.ShowDialog() != true) return;
-            if (!GameFinder.IsGame(d.FolderName)) throw new ModException("AngryBirdsStarWarsII.exe and its data folder aren't in there.");
-            p.GamePath = d.FolderName; State.Save(); Lettering.Apply(p.GamePath); Fill();
+            var d = new OpenFolderDialog { Title = "Choose the game's folder", InitialDirectory = State.HasGame ? p.GamePath : Profile.Home }; if (d.ShowDialog() != true) return;
+            p.GamePath = GameFinder.Choose(d.FolderName); State.Save(); Lettering.Apply(p.GamePath); Fill();
         })));
+        if (Profile.Root != Profile.Home) Add(Ui.Row("Your mods", $"Windows protects the folder of CrazyBirdMod, so your mods and settings are kept in {Profile.Root}", Ui.Button("Open folder", () => { Directory.CreateDirectory(Profile.ModsDir); Process.Start(new ProcessStartInfo(Profile.Root) { UseShellExecute = true }); })));
         string size = $"{p.Width} x {p.Height}"; var sizes = new[] { "1024 x 768", "1280 x 720", "1366 x 768", "1600 x 900", "1920 x 1080", "2560 x 1440" }.Append(size).Distinct();
         Add(Ui.Row("Window size", null, Ui.Choice(sizes.Select(s => (s, s)), size, s => { var x = s.Split(" x "); p.Width = int.Parse(x[0]); p.Height = int.Parse(x[1]); State.Save(); }, 170)));
         Add(Ui.Row("Full screen", null, Ui.Switch(p.Fullscreen, v => { p.Fullscreen = v; State.Save(); })));

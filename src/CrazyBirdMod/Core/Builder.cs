@@ -168,7 +168,7 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
         Directory.CreateDirectory(play);
         File.WriteAllText(Path.Combine(play, Marker), "{}"); // first, so an interrupted build can be cleared
         var list = Directory.EnumerateFiles(Path.Combine(src, "data"), "*", SearchOption.AllDirectories)
-            .Concat(Directory.EnumerateFiles(src).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".exe" or ".dll" && !Path.GetFileName(f).StartsWith("updater", StringComparison.OrdinalIgnoreCase) && !Path.GetFileName(f).StartsWith("unins", StringComparison.OrdinalIgnoreCase)))
+            .Concat(Directory.EnumerateFiles(src).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".exe" or ".dll" && !Path.GetFileName(f).StartsWith("updater", StringComparison.OrdinalIgnoreCase) && !Path.GetFileName(f).StartsWith("unins", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(f).ToLowerInvariant() is not ("crazybirdmod.exe" or "cbm.exe")))
             .Select(f => Path.GetRelativePath(src, f)).ToList();
         foreach (var d in list.Select(Path.GetDirectoryName).Distinct()) Directory.CreateDirectory(Path.Combine(play, d));
         Parallel.ForEach(list, new ParallelOptions { MaxDegreeOfParallelism = 4 }, rel =>
