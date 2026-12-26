@@ -1,11 +1,20 @@
 # CrazyBirdMod
 
-A mod loader for **Angry Birds Star Wars II** on Windows. Add a mod, switch it on, press Play. Nothing in the original game is changed or replaced.
+A mod loader for the **Angry Birds games on PC**. Add a mod, switch it on, press Play. Nothing in the original game is changed or replaced.
 
 ![The Mods page of CrazyBirdMod](pictures/mods.png)
 
 > [!NOTE]
 > **Made using AI.** This mod loader was made with **Claude Opus 5.6 (Max, Ultra Code)** in Claude Code: the program, its tools and this page.
+
+## Which games work
+
+| Game | |
+|---|---|
+| Angry Birds Star Wars II | Works now, made for version 1.5.1 |
+| The other Angry Birds games on PC | Planned, one after the other |
+
+A mod is made for one game, and its page says which one. The [Cheat menu](https://github.com/Archive1s/CrazyBirdMod-Cheat-Menu), for example, is only for Star Wars II.
 
 ## What it can do
 
@@ -25,13 +34,13 @@ A mod loader for **Angry Birds Star Wars II** on Windows. Add a mod, switch it o
 
 ## Install
 
-You need 64-bit Windows 10 or 11, your own copy of Angry Birds Star Wars II for PC (made for version 1.5.1), and the [.NET Desktop Runtime 8 or newer](https://dotnet.microsoft.com/download/dotnet/8.0).
+You need 64-bit Windows 10 or 11, your own copy of a game that works (for now that is Angry Birds Star Wars II), and the [.NET Desktop Runtime 8 or newer](https://dotnet.microsoft.com/download/dotnet/8.0).
 
 1. Download the zip from [Releases](../../releases) and unpack it into a folder of its own.
 2. Start `CrazyBirdMod.exe`. If it doesn't find your game, choose its folder in Settings. The programs aren't signed, so Windows may ask before the first start.
 3. Press *Add mod*, choose a mod and press *Play*.
 
-A good first mod is the [Cheat menu](https://github.com/Archive1s/CrazyBirdMod-Cheat-Menu): over 1,000 cheats and debug tools on the Delete key.
+A good first mod for Star Wars II is the [Cheat menu](https://github.com/Archive1s/CrazyBirdMod-Cheat-Menu): over 1,000 cheats and debug tools on the Delete key.
 
 Mods can contain scripts that run inside the game. Only add mods from people you trust.
 
@@ -86,6 +95,5 @@ dotnet publish src/cbm -c Release -o out
 
 - There are no game files here. You need your own copy, and CrazyBirdMod never writes into its folder.
 - The registration check of the game is left alone.
-- Other Angry Birds games aren't supported yet.
 - The idea of adding things instead of replacing them comes from Lucas' Simpsons Hit & Run Mod Launcher.
 - This is a fan project. It isn't connected to or approved by Rovio, Lucasfilm, Disney or Hasbro. All names belong to their owners.

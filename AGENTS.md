@@ -1,6 +1,7 @@
 # CrazyBirdMod
 
-A mod loader for Angry Birds Star Wars II, with a window (`CrazyBirdMod.exe`) and a command line (`cbm.exe`).
+A mod loader for the Angry Birds games on PC, with a window (`CrazyBirdMod.exe`) and a command line (`cbm.exe`).
+Star Wars II is the first game that works, the others are planned. A mod is made for one game: the cheat menu is only for Star Wars II.
 
 If you are an AI and somebody asks you for levels, birds, enemies or a whole mod, use `cbm.exe` in this folder:
 
