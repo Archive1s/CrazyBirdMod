@@ -1,0 +1,41 @@
+TESTING
+
+LEVELS
+  cbm test level.txt
+  Hidden copies of the real game load the level, watch it for a few seconds and then play it many times. An answer:
+
+    First Contact, tried in the real game (45 seconds)
+    Before the first bird, 1 of 25 loose pieces moved and 0 broke:
+      battle droid at 5 1.22: rose 0.07
+    Won 2 of 8 tries. It took 2 to 3 of 3 birds and gave 34,530 to 44,870 points.
+    Best try:
+      Qui-Gon Jinn at 39 degrees: 2 enemies, 11,085 points
+      Qui-Gon Jinn at 25 degrees: 4 enemies, 33,760 points
+    Fitting stars: 26000 33000 (now 33000 44000). --set-stars uses them.
+
+  - Moved or broke before the first bird: something wasn't standing well. Tiny amounts such as 0.05 don't matter.
+    Usual reasons: things inside each other (cbm check tells you), posts of different height, a round thing on a roof.
+  - Never won: look at the best try and at "cbm aim". Is an enemy out of reach or behind too much stone?
+  - "too far away" isn't a mistake, it only means that no bird gets there without help.
+  Options:
+    --tries 0             only looks whether everything stands still. Quick
+    --photos <folder>     settled.png and shot1.png, shot2.png ... from the real game. Look at them!
+    --shots "35 62"       shoots exactly these angles, to try one certain idea
+    --set-stars           writes fitting scores into the level
+    --games 5             more copies of the game at once: faster, needs a stronger computer
+  The tries aim well but they don't think. A person usually does better.
+
+BIRDS, ENEMIES, BLOCKS AND SCENERIES
+  cbm try my_mod/night_owl --photos photos
+  Puts the thing into a small level and plays that. With --watch the game opens instead.
+
+THE RUNNING GAME   (cbm play first)
+  cbm log                         what the game and its scripts have reported, mistakes too
+  cbm run "return #levelGoals"    runs Lua and prints what it returns
+  cbm do win                      quick actions: cbm list actions
+  cbm set gravity 0.5             changes a tool at once: cbm tools
+  cbm photo now.png               a photo of the game
+  cbm stop                        closes it
+
+  After "cbm make" type "cbm play <mod>/<level>" again: a game that is still open goes to the new version of the level.
+  Mods are switched on with "cbm on <mod>". New birds and enemies need a new start of the game.

@@ -1,0 +1,44 @@
+SCRIPTS
+
+Lua 5.1. A script in a mod's scripts folder runs once when the game starts and asks to be called when things happen.
+A level's own script (between "script" and "end script") starts with its level and ends with it.
+
+  cbm add script my_mod rules.lua        refuses scripts with mistakes and names the line
+  cbm log                                what CBM.log and print wrote, and mistakes while running
+
+EVENTS      CBM.on(name, function), in a level's script just on(...)
+  levelStart(name)   levelEnd(name)   update(dt)   draw()   launch(bird)   ability(bird)
+  birdHit(bird, other, force)   enemyDestroyed(enemy)   ready()   data(blockTable)
+
+OBJECTS     have name, definition, x, y, angle, strength, density. y grows downwards here, the floor is 0: 1 high is y = -1.
+  flyingBird is the bird in the air, or nil. objects.world[name] is every object, levelGoals the enemies, score the points.
+
+LEVEL SCRIPTS ONLY
+  piece("gate")   pieces("walls")   things named in the text        after(2, function() ... end)
+
+DOING THINGS
+  CBM.spawn(id, x, y, {vx=, vy=, angle=, life=})   CBM.addBird(id)   CBM.hurt(o, points)   CBM.explode(x, y, power, radius)
+  CBM.push(o, x, y)   CBM.setVelocity(o, x, y)   CBM.velocity(o)   CBM.alive(o)   CBM.loose(o)
+  CBM.near(x, y, radius, function(o) end)   CBM.nearestEnemy(x, y)   CBM.eachEnemy(function(o) end)   CBM.enemiesAlive()
+  CBM.after(seconds, function)   CBM.task(seconds, function(dt, elapsed), done)   CBM.every(id, seconds, dt)
+  CBM.setGravityFactor(0.5)   CBM.setTimeScale(id, 0.5) for levels   CBM.shake()   CBM.playLevel("mod_level")
+  CBM.setting("my_mod", "speed", 1)   a setting of the mod     CBM.store("my_mod") + CBM.saveStore()   remembers things
+SHOWING THINGS
+  CBM.toast("text")   CBM.particles(name, x, y, count)   CBM.play(sound, volume)   CBM.lightning, zap, beam, shockwave, blackHole
+  CBM.paint(seconds, function(progress) CBM.ring(x, y, radius, width, r, g, b, a) end)   line, disc, rect, text, label
+
+PAGES AND SWITCHES IN THE GAME'S MENU
+  cbm guide menu        a mod can bring a whole menu of cheats and tools
+
+YOUR OWN
+  CBM.addPower(id, name, about, sound, icon, function(bird, x, y, strength) end)      a power for birds
+  CBM.addEnemyBehaviour(id, name, about, settings, {start=, update=, hit=, gone=, draw=})    also CBM.addBlockBehaviour
+  Then: cbm add bird my_mod Hopper power=<id>, cbm add enemy my_mod Boss does="<id> every=2"
+  CBM.hook("functionName", function(original, ...) return original(...) end)   changes any function of the game
+
+GOOD TO KNOW
+  - Inside birdHit, hit and other moments of a collision don't change the physics at once: CBM.later(function() ... end).
+  - Never call the game from inside a coroutine, it closes. CBM.after and CBM.task do the same job.
+  - Objects can be gone a moment later. Ask CBM.alive(o) before you use one again.
+  - Give a spawned object a picture the game knows: use names from cbm list, or your mod's "block:my_block".
+  - io and debug don't exist. The game stands still while its window isn't in front.

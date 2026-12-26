@@ -1,0 +1,57 @@
+MAKING MODS
+
+A mod is a folder in Mods. Everything in it is added next to what the game has: a new bird doesn't replace another one.
+
+  cbm new "Night Pack" --author Me                                    makes the folder and switches it on
+  cbm mod night_pack                                                  what is inside, and mistakes in it
+  cbm compile night_pack                                              one file to share: Compiled mods/night_pack.cbm
+  cbm import friend.cbm                                               adds somebody else's
+
+ADDING THINGS
+  "cbm add" makes something new, or changes it when it is already there. Everything starts as a copy of a base, and every
+  key=value changes one thing. "cbm help add" lists all of them.
+
+  cbm add bird night_pack "Night Owl" base="Luke pilot" power=homing size=1.2 weight=2 trail=stars picture=owl.png cutout=yes
+  cbm add enemy night_pack "Shield Droid" base="battle droid" toughness=3 does="shield hits=3" does="shooter every=3"
+  cbm add block night_pack "Bouncy Plank" base="wood 1x10" does="trampoline strength=1.5" recolour="120"
+  cbm add scenery night_pack "Red Night" base=tatooine sky=#401020 layer="moon.png distance=0.9 scale=1.4 x=200 y=-150"
+  cbm add sound night_pack hoot.mp3 hoot                              then: cbm add bird night_pack "Night Owl" sound.launch=hoot
+  cbm add picture night_pack droid.png --replace TARGET_BATTLEDROID   shows another picture instead of one of the game's
+  cbm add text night_pack "Level cleared!" "Well done!"               says something else instead of a text of the game
+  cbm add script night_pack rules.lua                                 cbm guide scripts
+  cbm add setting night_pack speed about="How fast it goes"           a switch or slider for players
+  cbm make night_pack level.txt                                       a level: cbm guide level
+
+  Look names up: cbm list birds, enemies, blocks, scenery, powers, behaviours, sounds. cbm info <name> says everything about one.
+  Try it at once: cbm try night_pack/night_owl --photos photos
+
+SHARING: THE MOD COMPILER
+  cbm compile checks everything in the mod, leaves out what isn't used and packs the rest into one .cbm file. A mod with
+  mistakes isn't compiled: you get the list, with file and line. The page Compiler in the window does the same.
+  cbm compile night_pack --test                                       also plays it in the game first, to catch mistakes in scripts
+  cbm compile C:\Projects\MyMod                                       any folder with a mod in it, also outside of Mods
+  Who gets the file drops it into the window of CrazyBirdMod, or runs cbm import. Nothing has to be unpacked. The file is
+  checked again there, so one that was damaged on the way is refused.
+
+USING THEM IN LEVELS
+  In the mod's own levels the names simply work:  birds: Night Owl x2, Yoda      shield droid at 5      scenery: Red Night
+  Before you put the level in, name the mod:      cbm check level.txt --mod night_pack
+
+PICTURES
+  PNG with a see-through background, drawn looking to the right for birds and to the left for enemies. A plain background
+  can be cut out with cutout=yes. About 200 to 300 pixels are plenty, the size in the game comes from the base and size=.
+  Without a picture, recolour="120 1.2 0.9" gives the original another colour: turn of the hue, strength, brightness.
+  More pictures for other moments: flying= action= damaged= blink= button= portrait=
+
+THE FOLDER
+  Mods/night_pack/
+    mod.json                  name, author, version, about, settings, texts
+    birds/ enemies/ blocks/ themes/ levels/     one .json file each. Levels keep their text next to it
+    art/                      pictures, named like the thing: night_owl.png, night_owl_flying.png
+    art/replace/              pictures instead of the game's, named like them
+    sounds/  sounds/replace/  mp3 or wav
+    scripts/                  Lua, runs when the game starts
+    files/data/               whole files of the game, as a last resort. Other mods can clash with them
+    icon.png                  the picture in the list
+  "override" in a bird, enemy or block changes raw values of the game's own tables: cbm info <name> shows them.
+  The files can also be edited by hand. The window of CrazyBirdMod, cbm and the files always show the same mod.

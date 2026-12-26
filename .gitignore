@@ -1,0 +1,17 @@
+# made by the build
+bin/
+obj/
+/out/
+*.user
+.vs/
+
+# made by the program, or yours
+/Play/
+/Mods/
+/Compiled mods/
+/CrazyBirdMod.json
+*.log
+
+# never upload the game
+/AngryBirdsStarWarsII/
+*.msi

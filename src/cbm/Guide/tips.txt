@@ -1,0 +1,54 @@
+MAKING GOOD LEVELS
+
+HOW FAR BIRDS FLY   (gravity 1, launch power 1)
+  Every bird leaves the slingshot equally fast. Only the angle counts:
+    angle      15   25   35   45   55   65   75
+    lands at   6.5  8.3  9.6  9.9  9.2  7.4  4.8
+    top height 1.1  1.6  2.3  3.0  3.8  4.5  5.0
+  The farthest point at some height:   height 0: 9.9   1: 8.9   2: 7.8   3: 6.5   4: 4.9
+  Nearly everything can be hit in two ways: flat, or high from above. "cbm aim" says both, and what is in the way.
+  A flat shot below 15 degrees hits hardest at the bottom. A steep one comes down on roofs.
+  What is farther away needs help: a chain of TNT, a falling tower, a ball on a slope, a bird with a power, less gravity.
+
+HOW LARGE THINGS ARE
+  A bird is about 0.3 wide, most enemies 0.35, a 4x4 block 0.4, a plank 1x10 is 1 long and 0.1 high.
+  An enemy needs a room of 0.45 x 0.45. Between two posts 1x8 (0.8 high) and under a 1x10 plank it fits well.
+  The first view shows about x -2 to 12 and heights up to 5. Keep a level inside that.
+  In the game's own levels half of all enemies stand at x 5 to 11, and up to 3.6 high. Usual are 20 to 90 blocks,
+  4 to 13 enemies, 3 or 4 birds and 0 to 4 TNT.
+
+WHAT HOLDS WHAT
+  Glass breaks from a touch, wood from a good hit, stone only from a hard one or from TNT. Long pieces are tougher.
+  TNT explodes from a small knock and reaches about 1.5. It also throws things: put it below or behind something heavy.
+  Stone on top of glass posts comes down as soon as a bird touches the glass. That is a trap players like.
+  Planks lie safely when both ends rest on something. Posts want the same height on both sides.
+  Tall stacks of single blocks sway. A plank across every second floor keeps them together.
+
+WHAT MAKES IT FUN
+  - One clear idea per level: a bridge to bring down, a boss behind glass, a chain reaction, a ball that rolls into the camp.
+  - Something for the first look: a tall shape, a moving part, an enemy in a silly place.
+  - More than one way. The flat shot should do something else than the high one.
+  - Chain reactions. Let the first bird open the way for the second.
+  - The last enemy a little hidden, but never out of reach. Nothing is worse than one enemy that can't be hit.
+  - Choose the birds for the level: a splitting bird for many weak targets, a strong one for stone.
+  - Coins along a good flight path show players where to shoot:
+      repeat 7 as i
+        coin at 2 + i*0.5 mid 3 - (i-3)*(i-3)*0.1
+      end
+  - Moving parts (windmill, lift, a hinge with a motor) make timing matter. One or two are enough.
+  - Set pieces from the same scenery look best: cbm list blocks tatooine, cbm list blocks coruscant ...
+
+HOW HARD IT IS
+  cbm test plays the level about a dozen times, aiming at enemies with some luck. As a rule:
+    won in most tries with birds to spare      easy, right for the start of a mod
+    won in every third try                     normal
+    won once or never                          hard. Is it possible at all? cbm play <mod>/<level> tells you
+  Won with one bird: too easy. Spread the enemies out, or put stone in front of the weak spot.
+  "cbm test <level> --set-stars" sets the scores for two and three stars from real tries.
+
+IDEAS TO START FROM
+  A tower of glass with a boss on top. Two camps and a bridge between them. An avalanche: stone balls behind a gate of
+  glass on a slope. Dominoes that end at a TNT. A planet with enemies all around it (floor: no, planet gravity).
+  Balloons of water or air (ball of water, air bubble). A windmill that guards the only way in. A prison on a chain.
+  A convoy of wagons. An enemy city drawn with "map". A castle that stands on armoured TNT.
+  "cbm surprise" makes up a level to start from. "cbm text 2D-5" shows how the game's own ones are built.

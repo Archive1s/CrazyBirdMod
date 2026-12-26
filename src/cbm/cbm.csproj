@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RollForward>LatestMajor</RollForward>
+    <AssemblyName>cbm</AssemblyName>
+    <RootNamespace>CrazyBirdMod.Console</RootNamespace>
+    <Version>1.0.0</Version>
+    <Company>CrazyBirdMod</Company>
+    <Product>CrazyBirdMod</Product>
+    <ApplicationIcon>..\CrazyBirdMod\Data\icon.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TieredPGO>false</TieredPGO>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\CrazyBirdMod\Core\*.cs" LinkBase="Core" />
+    <Compile Include="..\CrazyBirdMod\UI\ScriptHelp.cs" Link="Core\ScriptHelp.cs" />
+    <EmbeddedResource Include="..\CrazyBirdMod\Runtime\*.lua" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\CrazyBirdMod\Data\catalog.json" LogicalName="catalog.json" />
+    <EmbeddedResource Include="Guide\*.txt" LogicalName="guide.%(Filename)" />
+  </ItemGroup>
+</Project>
