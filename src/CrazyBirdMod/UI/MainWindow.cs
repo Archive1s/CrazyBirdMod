@@ -31,6 +31,7 @@ public sealed class MainWindow : Window
 
         var logo = Ui.H(10, new Image { Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Data/logo.png")), Width = 36, Height = 36 }, Ui.Text("CrazyBirdMod", 16, bold: true, wrap: false));
         ((FrameworkElement)logo.Children[1]).VerticalAlignment = VerticalAlignment.Center;
+        var game = Ui.Choice(Game.All.Select(g => (g.Id, g.Short)), Game.Now.Id, id => { if (id != Game.Now.Id) State.Switch(Game.Find(id)); }, double.NaN).Name("Game"); game.HorizontalAlignment = HorizontalAlignment.Stretch; State.Switched += () => game.Pick(Game.Now.Id);
         var menu = new StackPanel();
         foreach (var (id, name, icon, _) in Pages)
         {
@@ -41,7 +42,7 @@ public sealed class MainWindow : Window
         play = Ui.Button("Play", OnPlay, "Primary", "\uE768"); play.Height = 48; play.FontSize = 16;
         stop = Ui.Button("Close game", CloseGame, "Ghost"); stop.Visibility = Visibility.Collapsed;
         var foot = Ui.V(8, status, play, stop);
-        var side = new Border { Padding = new Thickness(14, 12, 14, 16), Child = Ui.Rows("auto * auto", logo, menu.Pad(0, 22, 0, 0), foot) }.Use(Border.BackgroundProperty, "Side");
+        var side = new Border { Padding = new Thickness(14, 12, 14, 16), Child = Ui.Rows("auto auto * auto", logo, game.Pad(0, 16, 0, 0), menu.Pad(0, 14, 0, 0), foot) }.Use(Border.BackgroundProperty, "Side");
         Content = shell = Ui.Cols("212 *", side, host);
 
         State.LiveChanged += UpdatePlay; State.ModsChanged += UpdatePlay; UpdatePlay();
@@ -102,7 +103,7 @@ public sealed class MainWindow : Window
 
     public void Import(IEnumerable<string> files)
     {
-        Mod last = null; int n = 0;
+        Mod last = null; int n = 0; var away = new List<Mod>();
         foreach (var f in files)
         {
             if (!File.Exists(f) && !Directory.Exists(f)) continue;
@@ -110,10 +111,17 @@ public sealed class MainWindow : Window
             {
                 var m = ModStore.Import(f, (old, now) => Dialogs.Confirm($"Replace {old.Name}?", $"{old.Name} {old.Version} is already installed. Replace it with version {now.Version}? Changes you made to the installed one are lost.", "Replace"));
                 if (m == null) return;
-                last = m; n++; if (!State.Profile.Enabled.Contains(m.Id)) State.Profile.Enabled.Add(m.Id);
+                if (!m.Fits() && m.Games.Count > 0) { away.Add(m); return; }
+                last = m; n++; if (m.Fits() && !State.Profile.Enabled.Contains(m.Id)) State.Profile.Enabled.Add(m.Id);
             });
         }
-        if (last == null) return;
+        // Those for other games are there now as well, but only show up with their game.
+        foreach (var g in away.Select(m => m.Games.FirstOrDefault()).Where(g => g != null).Distinct())
+        {
+            var theirs = away.Where(m => m.Games.FirstOrDefault() == g).ToList(); var p = Profile.Load(g, out _); p.Enabled.AddRange(theirs.Select(m => m.Id).Except(p.Enabled).ToList()); p.Save();
+            if (Dialogs.Confirm(theirs.Count == 1 ? $"{theirs[0].Name} is for {theirs[0].GameNames}" : $"{theirs.Count} mods are for {g.Short}", $"{(theirs.Count == 1 ? "It was" : "They were")} added there, because {(theirs.Count == 1 ? "it doesn't" : "they don't")} work with {Game.Now.Short}.", $"Switch to {g.Short}", "Stay here")) { State.Switch(g); return; }
+        }
+        if (last == null) { if (away.Count > 0) State.ReloadMods(); return; }
         State.Save(); State.ReloadMods(); Page<ModsPage>("mods").Select(last.Id);
         if (State.Live == null) status.Text = n == 1 ? $"{last.Name} was added" : $"{n} mods were added";
     }

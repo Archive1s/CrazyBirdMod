@@ -4,6 +4,8 @@ A mod loader for the **Angry Birds games on PC**. Add a mod, switch it on, press
 
 ![The Mods page of CrazyBirdMod](pictures/mods.png)
 
+Questions, mods and levels of other people: [our Discord](https://discord.gg/nTnWca7fXk).
+
 > [!NOTE]
 > **Made using AI.** This mod loader was made with **Claude Opus 5.6 (Max, Ultra Code)** in Claude Code: the program, its tools and this page.
 
@@ -11,10 +13,13 @@ A mod loader for the **Angry Birds games on PC**. Add a mod, switch it on, press
 
 | Game | |
 |---|---|
-| Angry Birds Star Wars II | Works now, made for version 1.5.1 |
+| Angry Birds Star Wars II | Works, made for version 1.5.1 |
+| Angry Birds Seasons | Works since loader 1.1.0, made for version 4.1.0 |
 | The other Angry Birds games on PC | Planned, one after the other |
 
-A mod is made for one game, and its page says which one. The [Cheat menu](https://github.com/Archive1s/CrazyBirdMod-Cheat-Menu), for example, is only for Star Wars II.
+One loader for all of them: choose the game at the top left of the window. Each game has its own mods, settings and progress.
+
+Birds, enemies, blocks and levels are made for one game. Mods made of scripts can work with several. The [Cheat menu](https://github.com/Archive1s/CrazyBirdMod-Cheat-Menu) works with both games from version 1.1 on.
 
 ## What it can do
 
@@ -22,8 +27,8 @@ A mod is made for one game, and its page says which one. The [Cheat menu](https:
 - **Nothing gets replaced.** New birds, enemies, blocks, levels, sceneries and sounds join the ones the game already has. Mods run in a separate copy of the game with its own progress.
 - **Make your own.** The Create page has editors for birds, enemies, blocks, scenery, pictures, sounds, texts and Lua scripts, plus a full level editor.
 - **Mod compiler.** It checks your mod, tries it in the real game out of sight, and packs it into one file for other people.
-- **85 tools and 13 quick actions**, such as launch power, infinite birds or clone enemies. Press F1 in the game to change them while you play.
-- **580 tuning sliders** for single birds, enemies and materials.
+- **More than 80 tools and a dozen quick actions**, such as launch power, infinite birds or clone enemies. Press F1 in the game to change them while you play.
+- **Hundreds of tuning sliders** for single birds, enemies and materials.
 - **A command line** for making levels and mods without the window, so scripts or an AI can build levels and test them in the real game.
 - The window uses the lettering of the game. It is made on your computer from your own copy.
 
@@ -34,15 +39,15 @@ A mod is made for one game, and its page says which one. The [Cheat menu](https:
 
 ## Install
 
-You need 64-bit Windows 10 or 11, your own copy of a game that works (for now that is Angry Birds Star Wars II), and the [.NET Desktop Runtime 8 or newer](https://dotnet.microsoft.com/download/dotnet/8.0).
+You need 64-bit Windows 10 or 11, your own copy of a game that works (Angry Birds Star Wars II or Angry Birds Seasons), and the [.NET Desktop Runtime 8 or newer](https://dotnet.microsoft.com/download/dotnet/8.0).
 
-1. Download the zip from [Releases](../../releases) and unpack it into the folder of the game, or into a folder next to it.
-2. Start `CrazyBirdMod.exe`. It finds the game by itself. If yours is somewhere else, choose its folder in Settings. The programs aren't signed, so Windows may ask before the first start.
+1. Download the zip from [Releases](../../releases) and unpack it into the folder of the game, or into a folder next to it. If you have both games, put it next to them.
+2. Start `CrazyBirdMod.exe`. It finds the games by itself. If yours is somewhere else, choose its folder in Settings. The programs aren't signed, so Windows may ask before the first start.
 3. Press *Add mod*, choose a mod and press *Play*.
 
 The loader makes a folder called `Play` for the modded game by itself. The original game isn't changed, and you can delete `Play` whenever the game is closed.
 
-A good first mod for Star Wars II is the [Cheat menu](https://github.com/Archive1s/CrazyBirdMod-Cheat-Menu): over 1,000 cheats and debug tools on the Delete key.
+A good first mod is the [Cheat menu](https://github.com/Archive1s/CrazyBirdMod-Cheat-Menu): cheats and debug tools on the Delete key, for both games.
 
 Mods can contain scripts that run inside the game. Only add mods from people you trust.
 
@@ -55,7 +60,7 @@ Mods can contain scripts that run inside the game. Only add mods from people you
 
 ## Command line
 
-`cbm.exe` makes, tests and packs levels and mods. A level is a text file:
+`cbm.exe` makes, tests and packs levels and mods. `cbm game seasons` or `cbm game sw2` chooses the game. A level is a text file, this one is for Star Wars II:
 
 ```
 name: First Contact

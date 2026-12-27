@@ -3,14 +3,14 @@ namespace CrazyBirdMod.Core;
 /// <summary>A small level to try out one bird, enemy, block or scenery.</summary>
 public static class Arena
 {
-    static double Height(string type) => Catalog.Blocks.TryGetValue(type, out var b) && b.H > 0 ? b.H : .4;
-    static double Width(string type) => Catalog.Blocks.TryGetValue(type, out var b) && b.W > 0 ? b.W : .4;
+    static double Height(string type) => Catalog.Blocks.TryGetValue(Game.Same(type), out var b) && b.H > 0 ? b.H : .4;
+    static double Width(string type) => Catalog.Blocks.TryGetValue(Game.Same(type), out var b) && b.W > 0 ? b.W : .4;
 
     /// <summary>kind is birds, enemies, blocks or themes; id is a reference such as "bird:meteor".</summary>
     public static Level For(string kind, string id, double width = .4, double height = .4, string theme = null)
     {
-        var l = new Level { Name = "Test", Theme = theme ?? "theme_naboo_surface_2", Birds = kind == "birds" ? Enumerable.Repeat(id, 5).ToList() : new() { "QuiGon", "Yoda", "ObiWan", "Chewbacca", "QuiGon" } };
-        void Put(string type, double x, double y, double angle = 0) => l.Objects.Add(new LevelObject { Type = type, X = x, Y = y, Angle = angle });
+        var l = new Level { Name = "Test", Theme = theme ?? Game.Now.Scenery, Birds = kind == "birds" ? Enumerable.Repeat(id, 5).ToList() : new[] { "QuiGon", "Yoda", "ObiWan", "Chewbacca", "QuiGon" }.Select(Game.Same).ToList() };
+        void Put(string type, double x, double y, double angle = 0) => l.Objects.Add(new LevelObject { Type = Game.Same(type), X = x, Y = y, Angle = angle });
         // A hut: two posts, a roof and whoever lives inside.
         void Hut(double x, double floor, string wall, string roof, string inside)
         {

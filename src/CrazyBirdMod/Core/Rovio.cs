@@ -4,11 +4,10 @@ using System.Text;
 
 namespace CrazyBirdMod.Core;
 
-/// <summary>Script and save-file formats used by Angry Birds Star Wars II (Rovio's Fusion engine).</summary>
+/// <summary>Script and save-file formats of Rovio's Fusion engine. Every game packs them with keys of its own.</summary>
 public static class Rovio
 {
-    static readonly byte[] ScriptKey = Encoding.ASCII.GetBytes("B0pm3TAlzkN9ghzoe2NizEllPdN0hQni");
-    static readonly byte[] SaveKey = Encoding.ASCII.GetBytes("taT3vigDoNlqd44yiPbt21biCpVma6nb");
+    static readonly byte[] ScriptKey = Encoding.ASCII.GetBytes(Game.Now.ScriptKey), SaveKey = Encoding.ASCII.GetBytes(Game.Now.SaveKey);
 
     static byte[] Crypt(byte[] data, byte[] key, bool encrypt)
     {

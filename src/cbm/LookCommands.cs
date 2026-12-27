@@ -19,10 +19,12 @@ static class LookCommands
     };
 
     static List<(string Name, string Text)> Topics() => System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceNames().Where(n => n.StartsWith("guide.")).Select(n => n[6..]).OrderBy(n => n == "start" ? "" : n, StringComparer.Ordinal).Select(n => (n, "")).ToList();
+    /// <summary>What differs between the games stands in the guide as [[Star Wars II||Seasons]], in the order of the list of games.</summary>
+    static string ForGame(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\[\[(.*?)\]\]", m => { var l = m.Groups[1].Value.Split("||"); return l[Math.Clamp(Array.IndexOf(Game.All, Game.Now), 0, l.Length - 1)]; }, System.Text.RegularExpressions.RegexOptions.Singleline);
     static int Guide(Args a)
     {
         var name = a.Maybe()?.ToLowerInvariant() ?? "start"; a.Done(); var t = Topics().FirstOrDefault(x => x.Name == name || x.Name.StartsWith(name)).Name;
-        if (t == null) throw new UsageException($"There is no topic called {name}."); var text = Catalog.Resource("guide." + t).Replace("\r", "");
+        if (t == null) throw new UsageException($"There is no topic called {name}."); var text = ForGame(Catalog.Resource("guide." + t).Replace("\r", ""));
         if (t == "scripts") text += "\n\nREADY-MADE EXAMPLES\n" + string.Concat(ScriptHelp.Examples.Select(e => $"\n---- {e.Name}: {e.About}\n{e.Code.Trim()}\n"));
         if (a.Json) Program.Print(new JsonObject { ["ok"] = true, ["topic"] = t, ["text"] = text }); else Out.WriteLine(text.TrimEnd()); return 0;
     }
@@ -34,9 +36,9 @@ static class LookCommands
         IEnumerable<Row> Own(string folder, string one) => mod == null ? [] : mod.Items(folder).Select(f => new Row(Title(f), Json.ReadObject(f).Text("about", ""), mod.Name, $"{one}:{Path.GetFileNameWithoutExtension(f)}"));
         switch (kind)
         {
-            case "birds": return Own("birds", "bird").Concat(Catalog.Characters.Select(c => new Row(c.Name, Power(c.Id), c.Dark ? "Dark side (pigs)" : "Light side (birds)", c.Id)));
-            case "enemies": { var p = Painter(null); return Own("enemies", "enemy").Concat(Names.Enemies.Select(b => new Row(Low(Names.Of(b.Name)), Sized(p, b), b.Name.StartsWith("BLOCK_BOSS") ? "Bosses" : b.Name.Contains("_PIG_") ? "Pigs, for the light side" : "Birds, for the dark side", b.Name))); }
-            case "blocks": { var p = Painter(null); return Own("blocks", "block").Concat(Names.Blocks.Select(b => new Row(Low(Names.Of(b.Name)), Sized(p, b), Names.Group(b), b.Name))).Concat(Names.Special.Select(s => new Row(Low(s.Name), s.About, "Special", s.Id))); }
+            case "birds": return Own("birds", "bird").Concat(Catalog.Characters.Select(c => new Row(c.Name, Power(c.Id), !Game.Now.Sides ? "Birds" : c.Dark ? "Dark side (pigs)" : "Light side (birds)", c.Id)));
+            case "enemies": { var p = Painter(null); return Own("enemies", "enemy").Concat(Names.Enemies.Select(b => new Row(Low(Names.Of(b.Name)), Sized(p, b), Names.Kind(b) + (!Game.Now.Sides ? "" : Names.Kind(b) switch { "Pigs" => ", for the light side", "Birds" => ", for the dark side", _ => "" }), b.Name))); }
+            case "blocks": { var p = Painter(null); return Own("blocks", "block").Concat(Names.Blocks.Select(b => new Row(Low(Names.Of(b.Name)), Sized(p, b), Names.Group(b), b.Name))).Concat(Names.Special.Where(s => Catalog.Blocks.ContainsKey(s.Id)).Select(s => new Row(Low(s.Name), s.About, "Special", s.Id))); }
             case "buildings": return Architect.Kinds.Select(k => new Row(k.Id, k.Name, "Ready-made", k.Id)).Concat(Directory.Exists(Stamp.Folder) ? Directory.EnumerateFiles(Stamp.Folder, "*.json").Select(f => new Row(Low(Path.GetFileNameWithoutExtension(f)), Json.ReadObject(f).Text("structure", ""), "Saved in the editor", Path.GetFileNameWithoutExtension(f))) : []);
             case "scenery": return Own("themes", "theme").Concat(Catalog.Themes.Select(t => new Row(Catalog.ThemeName(t), "", "Sceneries", t)));
             case "surfaces": return LevelText.SurfaceNames.Select(t => new Row(LevelText.ShortSurface(t), "", "For ground pieces", t));
@@ -48,7 +50,7 @@ static class LookCommands
             case "actions": return Features.Actions.Select(x => new Row(x.Id, $"{x.Name}. {x.About}.", "Things to do in a running level", x.Id));
             case "levels":
             {
-                var mine = Mods.SelectMany(m => m.Items("levels").Select(f => new Row($"{m.Id}/{Path.GetFileNameWithoutExtension(f)}", Title(f), m.Name, f))); var game = Originals.All.GroupBy(l => l.Id[..l.Id.IndexOf('/')]).SelectMany(g => g.Select((l, i) => new Row(Path.GetFileName(l.Id), $"{Short(g.Key)}-{i + 1}", l.Chapter, l.Id))); return mine.Concat(game);
+                var mine = Mods.SelectMany(m => m.Items("levels").Select(f => new Row($"{m.Id}/{Path.GetFileNameWithoutExtension(f)}", Title(f), m.Name, f))); var game = Originals.All.GroupBy(l => l.Id[..l.Id.IndexOf('/')]).SelectMany(g => g.Select((l, i) => Catalog.LevelNames.TryGetValue(l.Id, out var called) ? new Row(LevelCommands.Short(l.Chapter, called), "", l.Chapter, l.Id) : new Row(Path.GetFileName(l.Id), $"{Short(g.Key)}-{i + 1}", l.Chapter, l.Id))); return mine.Concat(game);
             }
             default: throw new UsageException($"I can't list {kind}.");
         }
@@ -63,6 +65,11 @@ static class LookCommands
     };
     static string Power(string id)
     {
+        if (Game.Now == Game.Seasons) return id switch
+        {
+            "Red" => "no power, only a loud shout", "Blues" => "splits into three", "Chuck" => "speeds up", "Bomb" => "explodes", "Matilda" => "drops an egg bomb", "Hal" => "comes back like a boomerang", "Terence" => "very large and heavy", "Bubbles" => "blows up like a balloon",
+            "Stella" => "lifts things in bubbles", "Wingman" => "large and strong", _ => "",
+        };
         if (Catalog.Blocks.GetValueOrDefault(Catalog.Characters.First(c => c.Id == id).Def)?.Ability is not { } ability) return "";
         var s = Catalog.Pretty(ability.Replace("ABILITY_", "").Replace("_BIG", "")).ToLowerInvariant(); return Abilities.GetValueOrDefault(s, s);
     }
@@ -87,7 +94,7 @@ static class LookCommands
         void Mat(BlockInfo b) { if (b.Material != null && Catalog.Materials.TryGetValue(b.Material, out var t)) o["material"] = new JsonObject(t.Select(x => KeyValuePair.Create(x.Key, (JsonNode)x.Value)).Prepend(KeyValuePair.Create("name", (JsonNode)b.Material))); if (b.Strength > 0) o["toughness"] = b.Strength; }
         if (find.Bird(name) is { } bird && !bird.Contains(':'))
         {
-            var c = Catalog.Characters.First(x => x.Id == bird); o["kind"] = "bird"; o["name"] = c.Name; o["id"] = c.Id; o["side"] = c.Dark ? "dark" : "light"; o["power"] = Power(c.Id); Mat(Catalog.Blocks[c.Def]); o["size"] = Sized(p, Catalog.Blocks[c.Def]);
+            var c = Catalog.Characters.First(x => x.Id == bird); o["kind"] = "bird"; o["name"] = c.Name; o["id"] = c.Id; if (Game.Now.Sides) o["side"] = c.Dark ? "dark" : "light"; o["power"] = Power(c.Id); Mat(Catalog.Blocks[c.Def]); o["size"] = Sized(p, Catalog.Blocks[c.Def]);
         }
         else if (find.Piece(name) is { } piece && !piece.Contains(':'))
         {

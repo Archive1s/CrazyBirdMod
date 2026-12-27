@@ -14,12 +14,8 @@ public sealed record GameAction(string Id, string Name, string About);
 
 public static class Features
 {
-    static readonly string[] Trails = { "none", "smokeBuff", "explosionBuff", "iceExplosion", "lightningSparks", "gravityBuff", "energySparkBuff", "coinBuff", "leafExplosion_1", "snowBuff", "waterSplash", "tatooineFire", "bubblePopBuff", "crystalBlueBuff", "levelCompleteStars1", "telepodEffect1" };
-    public static string TrailName(string p) => p switch
-    {
-        "none" => "None", "smokeBuff" => "Smoke", "explosionBuff" => "Explosion bits", "iceExplosion" => "Ice", "lightningSparks" => "Lightning", "gravityBuff" => "Gravity dust", "energySparkBuff" => "Sparks", "coinBuff" => "Coins",
-        "leafExplosion_1" => "Leaves", "snowBuff" => "Snow", "waterSplash" => "Water", "tatooineFire" => "Fire", "bubblePopBuff" => "Bubbles", "crystalBlueBuff" => "Crystals", "levelCompleteStars1" => "Stars", "telepodEffect1" => "Teleport", _ => Catalog.Pretty(p),
-    };
+    static readonly string[] Trails = Game.Now.Trails.Select(t => t.Id).Prepend("none").ToArray();
+    public static string TrailName(string p) => p == "none" ? "None" : Game.Now.Trails.FirstOrDefault(t => t.Id == p).Name ?? Catalog.Pretty(p);
     public static string[] TrailChoices => Trails;
     public static string ObjectName(string id) => Names.Of(id);
 
@@ -28,7 +24,7 @@ public static class Features
 
     public static readonly string[] Groups = { "Birds", "Enemies", "World", "Explosions", "Chaos", "Cheats", "Mouse and keys", "Display", "Sound" };
 
-    public static readonly Feature[] All =
+    public static readonly Feature[] All = new Feature[]
     {
         S("Birds", "launch_power", "Launch power", "How hard the slingshot throws.", .2, 4, .1, 1),
         S("Birds", "bird_size", "Bird size", "Scales every bird on the slingshot.", .4, 4, .1, 1),
@@ -96,7 +92,7 @@ public static class Features
 
         T("Mouse and keys", "click_explode", "Right-click explodes", "Sets off a blast under the cursor."),
         T("Mouse and keys", "click_spawn", "Middle-click spawns", "Drops the object chosen below."),
-        new("spawn_object", "Object to spawn", "Used by middle-click.", "Mouse and keys", Choices: new[] { "BLOCK_TNT_3X3", "BLOCK_TNT_4X4", "BLOCK_ROCK_ROUND_4X4_1", "BLOCK_WOOD_4X4_1", "BLOCK_LIGHT_4X4_1", "BLOCK_ROCK_4X4_1", "BLOCK_WOOD_1X10_1", "LEVELGOAL_PIG_BATTLEDROID", "BirdYoda", "BirdObiWan" }, Label: ObjectName),
+        new("spawn_object", "Object to spawn", "Used by middle-click.", "Mouse and keys", Choices: new[] { "BLOCK_TNT_3X3", "BLOCK_TNT_4X4", "BLOCK_ROCK_ROUND_4X4_1", "BLOCK_WOOD_4X4_1", "BLOCK_LIGHT_4X4_1", "BLOCK_ROCK_4X4_1", "BLOCK_WOOD_1X10_1", "LEVELGOAL_PIG_BATTLEDROID", "BirdYoda", "BirdObiWan" }.Select(Game.Same).ToArray(), Label: ObjectName),
         T("Mouse and keys", "grab_key", "Hold G to grab", "Drag any loose object with the cursor."),
         T("Mouse and keys", "delete_key", "X removes", "Deletes the object under the cursor."),
         T("Mouse and keys", "clone_key", "C copies", "Clones the object under the cursor."),
@@ -123,9 +119,9 @@ public static class Features
 
         S("Sound", "music_volume", "Music volume", "", 0, 1, .05, 1),
         S("Sound", "effects_volume", "Effects volume", "", 0, 1, .05, 1),
-    };
+    }.Where(f => Game.Now.Sides || f.Id is not ("all_characters" or "both_sides" or "no_offers")).ToArray();
 
-    public static readonly GameAction[] Actions =
+    public static readonly GameAction[] Actions = new GameAction[]
     {
         new("win", "Win level", "Defeats every enemy"), new("restart", "Restart level", "Reloads the level"),
         new("boom_all", "Blast enemies", "An explosion on every enemy"), new("bird_refill", "Add a bird", "One more shot"),
@@ -134,7 +130,7 @@ public static class Features
         new("tnt_drop", "Drop TNT", "One crate over every enemy"), new("clone_enemies", "Clone enemies", "Doubles every enemy"),
         new("freeze_all", "Stop motion", "Everything loses its speed"), new("launch_all", "Launch everything", "Throws every object upward"),
         new("ice_all", "Freeze blocks", "Turns every block to ice"),
-    };
+    }.Where(a => Game.Now.Sides || a.Id != "coins").ToArray();
 
     public static readonly Feature[] BirdTuning =
     {

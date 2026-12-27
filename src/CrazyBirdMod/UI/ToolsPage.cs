@@ -140,7 +140,7 @@ public sealed class ToolsPage : ContentControl
         var d = new Dictionary<string, JsonNode>();
         foreach (var p in values.Split(' '))
         {
-            var kv = p.Split('='); var f = Features.All.First(x => x.Id == kv[0]);
+            var kv = p.Split('='); var f = Features.All.FirstOrDefault(x => x.Id == kv[0]); if (f == null || f.Choices != null && !f.Choices.Contains(kv[1])) continue; // not every game has every tool
             d[f.Id] = f.IsToggle ? true : f.Choices != null ? kv[1] : double.Parse(kv[1], System.Globalization.CultureInfo.InvariantCulture);
         }
         return d;
@@ -172,7 +172,7 @@ public sealed class TuningPage : ContentControl
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
         foreach (var g in new[] { "Birds and pigs", "Enemies", "Materials" })
         {
-            var t = new RadioButton { Style = (Style)Application.Current.FindResource("Tab"), Content = g, GroupName = "tuning", IsChecked = g == tab };
+            var t = new RadioButton { Style = (Style)Application.Current.FindResource("Tab"), Content = g == "Birds and pigs" && !Game.Now.Sides ? "Birds" : g, GroupName = "tuning", IsChecked = g == tab };
             t.Checked += (_, _) => { tab = g; Fill(); }; tabs.Children.Add(t);
         }
         VirtualizingPanel.SetIsVirtualizing(list, true); list.SelectionChanged += (_, _) => Details();
@@ -186,18 +186,19 @@ public sealed class TuningPage : ContentControl
         IEnumerable<Item> Own(string kind, string prefix, Feature[] fields, string from) => State.Enabled.SelectMany(m => m.Items(kind).Select(f =>
         {
             var id = ModStore.Slug(System.IO.Path.GetFileNameWithoutExtension(f)); string name = null, sprite = null;
-            try { var o = Json.ReadObject(f); name = o.Text("name"); sprite = kind == "birds" ? BaseSprite(o.Text("base", "QuiGon")) : Catalog.Blocks.GetValueOrDefault(o.Text("base", "LEVELGOAL_PIG_BATTLEDROID"))?.Sprite; } catch (System.Text.Json.JsonException) { }
+            try { var o = Json.ReadObject(f); name = o.Text("name"); sprite = kind == "birds" ? BaseSprite(o.Text("base", Game.Now.Bird)) : Catalog.Blocks.GetValueOrDefault(Game.Same(o.Text("base", Game.Now.Enemy)))?.Sprite; } catch (System.Text.Json.JsonException) { }
             return new Item($"{prefix}{m.Id}_{id}", name ?? Catalog.Pretty(id), sprite, System.IO.Path.Combine(m.Dir, "art", id + ".png"), m.Name, fields, p.TuneBlocks);
         }));
         return tab switch
         {
-            "Birds and pigs" => Own("birds", "CBMBird_", Features.BirdTuning, null).Concat(Catalog.Characters.Select(c => new Item(c.Def, c.Name, Catalog.Blocks[c.Def].Sprite, null, c.Dark ? "Pork side" : "Bird side", Features.BirdTuning, p.TuneBlocks))),
+            "Birds and pigs" => Own("birds", "CBMBird_", Features.BirdTuning, null).Concat(Catalog.Characters.Select(c => new Item(c.Def, c.Name, Catalog.Blocks[c.Def].Sprite, null, !Game.Now.Sides ? null : c.Dark ? "Pork side" : "Bird side", Features.BirdTuning, p.TuneBlocks))),
             "Enemies" => Own("enemies", "LEVELGOAL_CBM_", Features.EnemyTuning, null).Concat(Catalog.Blocks.Values.Where(b => b.Goal).OrderBy(b => Features.ObjectName(b.Name)).Select(b => new Item(b.Name, Features.ObjectName(b.Name), b.Sprite, null, null, Features.EnemyTuning, p.TuneBlocks))),
-            _ => Catalog.Materials.Keys.Where(m => m != "levelgoal" && m != "sensor" && !m.StartsWith("materialBird") && !m.StartsWith("materialPig")).OrderBy(m => m is "wood" or "glass" or "stone" ? "" : Catalog.Pretty(m)).Select(m => new Item(m, Catalog.Pretty(m), Sample(m), null, null, Features.MaterialTuning, p.TuneMaterials)),
+            _ => Catalog.Materials.Keys.Where(m => m != "levelgoal" && m != "sensor" && !m.StartsWith("materialBird") && !m.StartsWith("materialPig")).OrderBy(m => m is "wood" or "glass" or "stone" or "light" or "rock" ? "" : Catalog.Pretty(m)).Select(m => new Item(m, Catalog.Pretty(m), Sample(m), null, null, Features.MaterialTuning, p.TuneMaterials)),
         };
     }
-    static string Sample(string material) => material switch { "wood" => "BLOCK_WOOD_4X4_1", "glass" => "BLOCK_LIGHT_4X4_1", "stone" => "BLOCK_ROCK_4X4_1", _ => Catalog.Blocks.Values.FirstOrDefault(b => b.Material == material && b.Sprite != null && !b.Bird)?.Sprite };
-    public static string BaseSprite(string character) => Catalog.Characters.FirstOrDefault(c => c.Id == character) is { } c ? Catalog.Blocks[c.Def].Sprite : null;
+    static string Sample(string material) => material switch { "wood" => Look("BLOCK_WOOD_4X4_1"), "glass" or "light" => Look("BLOCK_LIGHT_4X4_1"), "stone" or "rock" => Look("BLOCK_ROCK_4X4_1"), _ => Catalog.Blocks.Values.FirstOrDefault(b => b.Material == material && b.Sprite != null && !b.Bird)?.Sprite };
+    static string Look(string block) => Catalog.Blocks.GetValueOrDefault(Game.Same(block))?.Sprite;
+    public static string BaseSprite(string character) => Catalog.Characters.FirstOrDefault(c => c.Id == Game.Same(character)) is { } c ? Catalog.Blocks[c.Def].Sprite : null;
 
     void Fill()
     {

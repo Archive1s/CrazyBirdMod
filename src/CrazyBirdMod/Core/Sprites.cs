@@ -27,10 +27,15 @@ public sealed class SpriteLibrary
     };
     public SpriteLibrary(string gameDir)
     {
-        dir = Path.Combine(gameDir, "data", "images", "pc");
-        foreach (var f in Directory.EnumerateFiles(dir, "*.dat").Where(f => !Unused.Contains(Path.GetFileNameWithoutExtension(f))))
+        dir = Game.Now.PicturesIn(gameDir); images0 = Path.GetDirectoryName(dir);
+        foreach (var f in Directory.EnumerateFiles(dir, "*.dat").Where(f => Game.Now != Game.StarWars || !Unused.Contains(Path.GetFileNameWithoutExtension(f))))
             try { ReadFile(f); } catch (Exception e) when (e is IndexOutOfRangeException or ArgumentException or InvalidDataException) { }
+        // Some games keep part of their lists in packed files. The catalogue knows what is in them.
+        foreach (var s in Catalog.MoreSprites) Sprites.TryAdd(s.Name, s); foreach (var (n, p) in Catalog.MoreComposites) if (!Sprites.ContainsKey(n)) Composites[n] = p;
     }
+    readonly string images0;
+    /// <summary>A picture by its name in the game's own folder, or below data/images when it has a folder in front.</summary>
+    string FileOf(string image) => Path.Combine(image.Contains('/') ? images0 : dir, image);
 
     sealed class Rd(byte[] d)
     {
@@ -82,27 +87,35 @@ public sealed class SpriteLibrary
         if (images.TryGetValue(image, out var b)) return b;
         try
         {
-            if (image.EndsWith(".pvr", StringComparison.OrdinalIgnoreCase)) return images[image] = Pvr(File.ReadAllBytes(Path.Combine(dir, image)));
+            if (image.EndsWith(".pvr", StringComparison.OrdinalIgnoreCase)) return images[image] = Pvr(File.ReadAllBytes(FileOf(image)));
             var bi = new BitmapImage();
             bi.BeginInit(); bi.CacheOption = BitmapCacheOption.OnLoad; bi.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-            bi.UriSource = new Uri(Path.Combine(dir, image)); bi.EndInit(); b = Imaging.Reread(bi, PixelFormats.Pbgra32);
+            bi.UriSource = new Uri(FileOf(image)); bi.EndInit(); b = Imaging.Reread(bi, PixelFormats.Pbgra32);
         }
         catch (Exception e) when (e is NotSupportedException or IOException or FileFormatException) { b = null; }
         return images[image] = b;
     }
     /// <summary>The game's few .pvr sheets are plain pixels with four bits for each colour.</summary>
-    static BitmapSource Pvr(byte[] d)
+    public static BitmapSource Pvr(byte[] d)
     {
         int Int(int at) => BinaryPrimitives.ReadInt32LittleEndian(d.AsSpan(at)); int head = Int(0), h = Int(4), w = Int(8);
-        if ((Int(16) & 255) != 0x10 || Int(24) != 16 || d.Length < head + w * h * 2) return null;
+        if (head == 0x03525650) // the newer kind says what is in it, here red, green, blue and see-through with four bits each
+        {
+            h = Int(24); w = Int(28); head = 52 + Int(48); if (BinaryPrimitives.ReadUInt64LittleEndian(d.AsSpan(8)) != 0x0404040461626772 || d.Length < head + w * h * 2) return null;
+        }
+        else if ((Int(16) & 255) != 0x10 || Int(24) != 16 || d.Length < head + w * h * 2) return null;
         var px = new byte[w * h * 4];
         for (int i = 0; i < w * h; i++) { int v = d[head + i * 2] | d[head + i * 2 + 1] << 8; px[i * 4 + 2] = (byte)((v >> 12) * 17); px[i * 4 + 1] = (byte)((v >> 8 & 15) * 17); px[i * 4] = (byte)((v >> 4 & 15) * 17); px[i * 4 + 3] = (byte)((v & 15) * 17); }
         var b = BitmapSource.Create(w, h, 96, 96, PixelFormats.Pbgra32, null, px, w * 4); b.Freeze(); return b;
     }
 
     /// <summary>A ground texture such as THEME_NABOO_COMMON_TEXTURE_1. These are pictures of their own rather than parts of a sheet.</summary>
-    public BitmapSource Texture(string name) { lock (gate) return File.Exists(Path.Combine(dir, name + ".png")) ? Sheet(name + ".png") : null; }
-    public IEnumerable<string> Textures => Directory.EnumerateFiles(dir, "THEME_*_TEXTURE_*.png").Select(Path.GetFileNameWithoutExtension);
+    public BitmapSource Texture(string name)
+    {
+        // A few textures of Seasons only exist in its second folder of pictures.
+        lock (gate) return new[] { name + ".png", "common_pc/" + name + ".png" }.FirstOrDefault(f => name != null && File.Exists(FileOf(f))) is { } file ? Sheet(file) : null;
+    }
+    public IEnumerable<string> Textures => Directory.EnumerateFiles(dir, Game.Now == Game.StarWars ? "THEME_*_TEXTURE_*.png" : "THEME_*_THEME_GROUND_*.png").Select(Path.GetFileNameWithoutExtension);
 
     /// <summary>Bounds of a sprite in pixels around its pivot.</summary>
     public Rect Bounds(string name)
@@ -195,6 +208,7 @@ public static class Imaging
         using (var dc = dv.RenderOpen()) draw(dc);
         return Rasterize(dv, w, h);
     }
+    public static BitmapSource Faded(BitmapSource img, double alpha) => Compose(img.PixelWidth, img.PixelHeight, dc => { dc.PushOpacity(alpha); dc.DrawImage(img, new Rect(0, 0, img.PixelWidth, img.PixelHeight)); dc.Pop(); });
     public static BitmapSource Fit(BitmapSource img, double w, double h, bool stretch)
     {
         double k = Math.Min(w / img.PixelWidth, h / img.PixelHeight);

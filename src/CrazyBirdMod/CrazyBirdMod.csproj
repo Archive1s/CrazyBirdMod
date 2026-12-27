@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RollForward>LatestMajor</RollForward>
     <AssemblyName>CrazyBirdMod</AssemblyName>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <Company>CrazyBirdMod</Company>
     <Product>CrazyBirdMod</Product>
     <ApplicationIcon>Data\icon.ico</ApplicationIcon>
@@ -21,6 +21,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Runtime\*.lua" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="Data\catalog.json" LogicalName="catalog.json" />
+    <EmbeddedResource Include="Data\catalog_seasons.json" LogicalName="catalog_seasons.json" />
     <Resource Include="Data\logo.png" />
   </ItemGroup>
 </Project>

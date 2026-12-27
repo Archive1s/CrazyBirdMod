@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json.Nodes;
 using System.Windows;
@@ -30,6 +31,22 @@ public static class State
         saver = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) }; saver.Tick += (_, _) => Flush();
         ReloadMods(); return warning;
     }
+    /// <summary>Works on with another game. One run of the program only knows one, so this starts it again where the window is now.</summary>
+    public static async void Switch(Game g, string dir = null)
+    {
+        if (g == Game.Now) return; var w = Application.Current.MainWindow;
+        if (Live != null) { if (!Dialogs.Confirm($"Close {Game.Now.Short}?", $"The game is still running. It has to close before CrazyBirdMod can work with {g.Short}.", "Close it")) { Switched?.Invoke(); return; } await Stop(); }
+        try
+        {
+            Flush(); if (dir != null) { var p = Profile.Load(g, out _); p.GamePath = dir; p.Save(); }
+            g.Remember(); var a = w.WindowState == WindowState.Maximized ? "max" : string.Join(",", new[] { w.Left, w.Top, w.Width, w.Height }.Select(x => Math.Round(x).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            Process.Start(new ProcessStartInfo(Environment.ProcessPath) { ArgumentList = { "--game", g.Id, "--wait", Environment.ProcessId.ToString(), "--at", a } });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { Dialogs.Message("That didn't work", e.Message); Switched?.Invoke(); return; }
+        Application.Current.Shutdown();
+    }
+    /// <summary>Somebody wanted another game and then stayed with this one.</summary>
+    public static event Action Switched;
     public static void Save() { saver.Stop(); saver.Start(); }
     public static void Flush() { Doc.FlushAll(); if (saver.IsEnabled) { saver.Stop(); Ui.Guard(Profile.Save); } }
 

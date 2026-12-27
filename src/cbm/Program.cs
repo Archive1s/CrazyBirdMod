@@ -47,8 +47,14 @@ static class Program
     {
         Out.OutputEncoding = new UTF8Encoding(false); if (Out.IsInputRedirected) Out.InputEncoding = new UTF8Encoding(false); CultureInfo.CurrentCulture = CultureInfo.InvariantCulture; return Run(args);
     }
+    /// <summary>Everything except --game and its value, which Game reads by itself. It may stand anywhere.</summary>
+    static IReadOnlyList<string> WithoutGame(IReadOnlyList<string> args)
+    {
+        var rest = new List<string>(); for (int i = 0; i < args.Count; i++) if (args[i] == "--game") { if (i + 1 >= args.Count || Game.Find(args[++i]) == null) throw new UsageException($"--game needs the name of a game: {string.Join(" or ", Game.All.Select(g => g.Id))}."); } else if (args[i].StartsWith("--game=", StringComparison.Ordinal)) { if (Game.Find(args[i][7..]) == null) throw new UsageException($"The games are {string.Join(" and ", Game.All.Select(g => g.Id))}."); } else rest.Add(args[i]); return rest;
+    }
     public static int Run(IReadOnlyList<string> args)
     {
+        try { args = WithoutGame(args); } catch (UsageException e) { return Fail(e.Message, args.Contains("--json"), 2); }
         if (args.Count == 0 || args[0].ToLowerInvariant() is "help" or "--help" or "-h" or "/?" or "-?") return Help(args.Skip(1).FirstOrDefault());
         // A mod folder dropped on cbm.exe gets compiled, a mod file gets added.
         if (args.Count == 1 && (File.Exists(Path.Combine(args[0], "mod.json")) && Path.IsPathRooted(args[0]) || File.Exists(args[0]) && Path.GetExtension(args[0]).ToLowerInvariant() == ".cbm"))
@@ -69,7 +75,7 @@ static class Program
     {
         if (name != null && Commands.FirstOrDefault(c => c.Name == name.ToLowerInvariant()) is { } one) { Out.WriteLine($"cbm {one.Name} {one.Use}\n\n{one.About}{(one.More == null ? "" : "\n\n" + one.More.Trim('\n'))}"); return 0; }
         if (name != null) return Fail($"There is no command called {name}.", false, 2);
-        Out.WriteLine("CrazyBirdMod for the command line. It makes and tests levels, birds and mods for Angry Birds Star Wars II.\n");
+        Out.WriteLine("CrazyBirdMod for the command line. It makes and tests levels, birds and mods for Angry Birds games.\nRight now it works with " + Game.Now.Name + ". To change that: cbm game " + string.Join(" or cbm game ", Game.All.Where(g => g != Game.Now).Select(g => g.Id)) + "\n");
         foreach (var g in Commands.GroupBy(c => c.Group)) { Out.WriteLine(g.Key); foreach (var c in g) Out.WriteLine($"  {c.Name + " " + c.Use,-52} {c.About}"); Out.WriteLine(); }
         Out.WriteLine("New here?  cbm guide          a tour in one page, also for AI helpers\n           cbm help <command>  everything about one command\nAdd --json to a command to get an answer that programs can read."); return 0;
     }
@@ -87,10 +93,10 @@ static class Shared
             if (!GameFinder.IsGame(p.GamePath) && GameFinder.Find() is { } found) { p.GamePath = found; p.Save(); } return profile = p;
         }
     }
-    public static string Game => GameFinder.IsGame(Profile.GamePath) ? Profile.GamePath : throw new ModException("I can't find Angry Birds Star Wars II. Tell me where it is: cbm game \"C:\\folder of the game\"");
+    public static string GameDir => GameFinder.IsGame(Profile.GamePath) ? Profile.GamePath : throw new ModException($"I can't find {Game.Now.Name}. Tell me where it is: cbm game \"C:\\folder of the game\"");
     public static List<Mod> Mods => mods ??= ModStore.LoadAll(Profile);
     public static void Reload() => mods = null;
-    public static SpriteLibrary Sprites => sprites ??= new SpriteLibrary(Game);
+    public static SpriteLibrary Sprites => sprites ??= new SpriteLibrary(GameDir);
     public static Painter Painter(Mod self) { var all = Mods; return new(Sprites, self?.Dir, id => all.FirstOrDefault(m => m.Id == id)?.Dir); }
     public static Finder Finder(Mod self) => new(Mods, self);
 

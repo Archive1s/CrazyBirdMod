@@ -16,7 +16,7 @@ static class ModCommands
     sealed record Field(string Words, string Key, string About, string Type = "number", double Min = 0, double Max = 0);
 
     static readonly Field Name = new("name", "name", "the name players see", "text"), Size = new("size", "size", "1 is as large as the original", Min: .4, Max: 4), Weight = new("weight", "weight", "1 is normal", Min: .1, Max: 12);
-    static readonly Field Bounce = new("bounce", "bounce", "0 stops dead, 1 bounces like rubber", Min: 0, Max: 1.4), Grip = new("grip friction", "friction", "0 slides like ice", Min: 0, Max: 4), Raw = new("override", "override", "raw values for the game's own object table, as {json}", "json");
+    static readonly Field Bounce = new("bounce", "bounce", "0 stops dead, 1 bounces like rubber", Min: 0, Max: 1.4), Grip = new("grip friction", "friction", "0 slides like ice", Min: 0, Max: 10), Raw = new("override", "override", "raw values for the game's own object table, as {json}", "json");
     static readonly Dictionary<string, Field[]> Fields = new()
     {
         ["birds"] = new[]
@@ -45,8 +45,9 @@ static class ModCommands
     static string Near(string name, IEnumerable<string> all) => CrazyBirdMod.Core.Finder.Near(name, all);
     static readonly string[] Looks = Art.States.Select(s => s.Id).ToArray();
 
-    static string FieldHelp(string kind) => string.Join("\n", Fields[kind].Where(f => f.About != "").Select(f => $"  {f.Words.Split(' ')[0] + (f.Type == "number" ? $"={N(f.Min)}..{N(f.Max)}" : "="),-20} {f.About}"));
-    static string PictureHelp(string kind) => $"  picture=<file>       its picture{(kind == "blocks" ? "" : ", drawn looking " + (kind == "birds" ? "right" : "left"))}. Empty edges are trimmed\n  {string.Join(" ", Art.States.Where(s => s.Id != "normal" && s.Kinds.Contains(kind)).Select(s => s.Id + "="))}   more pictures for other moments\n  cutout=yes           makes the background of these pictures see-through\n  recolour=\"120\"       instead of a picture: the original in other colours. Turn (-180 to 180), strength, brightness: \"120 1.2 0.9\"";
+    static string Bird => Core.Game.Now.Sides ? "Luke pilot" : "Chuck"; static string Enemy => Core.Game.Now.Sides ? "battle droid" : "helmet pig";
+    static string FieldHelp(string kind) => string.Join("\n", Fields[kind].Where(f => f.About != "" && (f.Key != "side" || Core.Game.Now.Sides)).Select(f => $"  {f.Words.Split(' ')[0] + (f.Type == "number" ? $"={N(f.Min)}..{N(f.Max)}" : "="),-20} {f.About}"));
+    static string PictureHelp(string kind) => $"  picture=<file>       its picture{(kind == "blocks" ? "" : ", drawn looking " + (kind == "birds" ? "right" : "left"))}. Empty edges are trimmed\n  {string.Join(" ", Art.For(kind).Where(s => s.Id != "normal").Select(s => s.Id + "="))}   more pictures for other moments\n  cutout=yes           makes the background of these pictures see-through\n  recolour=\"120\"       instead of a picture: the original in other colours. Turn (-180 to 180), strength, brightness: \"120 1.2 0.9\"";
 
     public static readonly Command[] All =
     {
@@ -57,11 +58,11 @@ static class ModCommands
             $"""
             A new bird, enemy, block or scenery starts as a copy of its base, and every key changes one thing. An empty value (size=) goes back to the base.
 
-            cbm add bird <mod> "Night Owl" base="Luke pilot" power=meteors size=1.2 picture=owl.png
+            cbm add bird <mod> "Night Owl" base="{Bird}" power=meteors size=1.2 picture=owl.png
             {FieldHelp("birds")}
             {PictureHelp("birds")}
 
-            cbm add enemy <mod> "Shield Droid" base="battle droid" does=shield does="shooter every=4"
+            cbm add enemy <mod> "Shield Droid" base="{Enemy}" does=shield does="shooter every=4"
             {FieldHelp("enemies")}
             {PictureHelp("enemies")}
 
@@ -82,7 +83,7 @@ static class ModCommands
             Levels have their own commands: cbm help make
             """),
         new("Mods", "delete", "<what> <mod> <name>", "Moves one thing of a mod to the Recycle Bin", "", Delete, "What: bird, enemy, block, scenery, level, script, sound, picture, text or setting."),
-        new("Mods", "edit", "<mod> key=value ...", "Changes a mod's name, author, version, about, icon, requires or conflicts", "", Edit, "cbm edit my_mod name=\"My mod\" version=1.1 about=\"Five new birds\" icon=icon.png requires=other_mod\nThe folder keeps its name, because levels and other mods use it."),
+        new("Mods", "edit", "<mod> key=value ...", "Changes a mod's name, author, version, about, icon, games, requires or conflicts", "", Edit, "cbm edit my_mod name=\"My mod\" version=1.1 about=\"Five new birds\" icon=icon.png requires=other_mod\ncbm edit my_mod games=\"sw2 seasons\"     the games it was tried in, or games=all\nThe folder keeps its name, because levels and other mods use it."),
         new("Mods", "on", "<mod> ...", "Switches mods on", "", a => Switch(a, true)),
         new("Mods", "off", "<mod> ...", "Switches mods off", "", a => Switch(a, false)),
         new("Mods", "import", "<file or folder>", "Adds a mod from a .cbm or .zip file or a folder", "replace", Import, "--replace  overwrites the mod if it is already there"),
@@ -202,8 +203,9 @@ static class ModCommands
             {
                 case "name" or "author" or "version" or "about": if (v == "" && k == "name") throw new UsageException("The name can't be empty."); m.Info[k] = v; break;
                 case "requires" or "conflicts": { var l = v.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries); foreach (var x in l) if (Mods.All(y => y.Id != x)) Out.Error.WriteLine($"Good to know: there is no mod called {x} here."); if (l.Length == 0) m.Info.Remove(k); else m.Info[k] = new JsonArray(l.Select(x => (JsonNode)x).ToArray()); break; }
+                case "games": { var l = v.Equals("all", StringComparison.OrdinalIgnoreCase) ? Core.Game.All.ToList() : v.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(x => Core.Game.Find(x) ?? throw new UsageException($"There is no game called {x}. Known are: {string.Join(", ", Core.Game.All.Select(g => g.Id))}.")).Distinct().ToList(); if (l.Count == 0) throw new UsageException("Name at least one game."); m.Info["games"] = new JsonArray(l.Select(g => (JsonNode)g.Id).ToArray()); break; }
                 case "icon": Imaging.SavePng(Art.Square(Imaging.TryLoad(Path.GetFullPath(v)) ?? throw new ModException($"{v} isn't a picture that can be read.")), Path.Combine(m.Dir, "icon.png")); break;
-                default: throw new UsageException($"A mod has name, author, version, about, icon, requires and conflicts, but no {k}.");
+                default: throw new UsageException($"A mod has name, author, version, about, icon, games, requires and conflicts, but no {k}.");
             }
         m.SaveInfo(); return Said(a, $"Changed {string.Join(", ", pairs.Select(p => p.Key))} of {m.Info.Text("name", m.Id)}.");
     }
@@ -222,7 +224,7 @@ static class ModCommands
     {
         var name = a.Next("its name"); if (Regex.IsMatch(name, @"^\w+=")) throw new UsageException("The name comes first, then what to change."); var pairs = Pairs(a.Rest()); var one = One(kind); var find = Finder(m); var notes = new List<string>();
         var file = m.Items(kind).FirstOrDefault(f => Path.GetFileNameWithoutExtension(f).Equals(ModStore.Slug(name), StringComparison.OrdinalIgnoreCase)) ?? m.Items(kind).FirstOrDefault(f => Title(f).Equals(name, StringComparison.OrdinalIgnoreCase)); bool fresh = file == null;
-        file ??= Path.Combine(m.Dir, kind, ModStore.Slug(name) + ".json"); var o = fresh ? new JsonObject { ["name"] = name, ["base"] = kind switch { "birds" => "QuiGon", "enemies" => "LEVELGOAL_PIG_BATTLEDROID", "blocks" => "BLOCK_WOOD_4X4_1", _ => "theme_naboo_surface_2" } } : Json.ReadObject(file);
+        file ??= Path.Combine(m.Dir, kind, ModStore.Slug(name) + ".json"); var o = fresh ? new JsonObject { ["name"] = name, ["base"] = kind switch { "birds" => Game.Now.Bird, "enemies" => Game.Now.Enemy, "blocks" => Game.Now.Box, _ => Game.Now.Scenery } } : Json.ReadObject(file);
         var pictures = new Dictionary<string, string>(); double[] recolour = null; bool cut = a.Has("cutout"); var cleared = new HashSet<string>();
         foreach (var (key, value) in pairs)
         {
@@ -352,7 +354,7 @@ static class ModCommands
     }
     static int AddText(Args a, Mod m)
     {
-        var old = a.Next("what the game says now"); var text = a.Next("the new text"); a.Done(); var all = GameTexts.Of(Game); var ids = all.ContainsKey(old) ? new List<string> { old } : all.Where(t => t.Value.Trim().Equals(old.Trim(), StringComparison.OrdinalIgnoreCase)).Select(t => t.Key).ToList();
+        var old = a.Next("what the game says now"); var text = a.Next("the new text"); a.Done(); var all = GameTexts.Of(GameDir); var ids = all.ContainsKey(old) ? new List<string> { old } : all.Where(t => t.Value.Trim().Equals(old.Trim(), StringComparison.OrdinalIgnoreCase)).Select(t => t.Key).ToList();
         if (ids.Count == 0) { var near = all.Where(t => t.Value.Contains(old, StringComparison.OrdinalIgnoreCase)).Take(8).Select(t => $"\n  {t.Key}: {t.Value.ReplaceLineEndings(" ")}"); throw new ModException($"The game never says exactly \"{old}\".{(near.Any() ? " Close:" + string.Concat(near) : "")}"); }
         if (m.Info["text"] is not JsonObject texts) m.Info["text"] = texts = new JsonObject(); foreach (var id in ids) texts[id] = text; m.SaveInfo(); return Said(a, $"The game says \"{text}\" instead of \"{all[ids[0]]}\" now ({string.Join(", ", ids)}).");
     }

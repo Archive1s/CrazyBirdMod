@@ -35,9 +35,15 @@ public sealed class CompilerPage : ContentControl
         if (folder == null || !Directory.Exists(folder)) folder = State.Mods.FirstOrDefault()?.Dir;
         var list = State.Mods.Select(m => (m.Dir, m.Name)).ToList(); if (folder != null && list.All(x => x.Dir != folder)) list.Add((folder, Mod.Read(folder).Name + " (" + folder + ")"));
         FrameworkElement pick = list.Count == 0 ? Ui.Text("No mods yet. Make one on the Create page, or choose a mod folder.", soft: true) : Ui.Choice(list.Select(x => (x.Dir, x.Name)), folder, d => { if (d != folder) Select(d); }, 300).Name("Mod");
-        top.Content = Ui.V(0, Ui.Row("Mod", folder == null ? null : Mod.Read(folder).Contents, Ui.H(8, pick, Ui.Button("Choose folder", Choose))).Pad(0, 22),
+        top.Content = Ui.V(0, Ui.Row("Mod", folder == null ? null : Mod.Read(folder).Contents, Ui.H(8, pick, Ui.Button("Choose folder", Choose))).Pad(0, 22), Games(),
             Ui.Row("Try it in the game first", "Starts the game out of sight, plays a small level and reports what the mod's scripts do wrong.", Ui.Switch(tryIt, v => tryIt = v).Name("Try it in the game first")));
         go.IsEnabled = folder != null && !busy;
+    }
+    /// <summary>Which games the file will say it is for.</summary>
+    FrameworkElement Games()
+    {
+        if (folder == null) return null; var m = State.Mods.FirstOrDefault(x => x.Dir == folder) ?? Mod.Read(folder);
+        return CreatePage.GamesRow(m, m.SaveInfo);
     }
     void Choose()
     {

@@ -130,10 +130,10 @@ public sealed partial class CreatePage : ContentControl
         string file = null;
         switch (tab)
         {
-            case "birds": if (Dialogs.Ask("New bird", "Name", "", "Create") is { } b) Json.Write(file = Free("birds", b, ".json"), new JsonObject { ["name"] = b, ["base"] = "QuiGon" }); break;
-            case "enemies": if (Dialogs.Ask("New enemy", "Name", "", "Create") is { } e) Json.Write(file = Free("enemies", e, ".json"), new JsonObject { ["name"] = e, ["base"] = "LEVELGOAL_PIG_BATTLEDROID" }); break;
-            case "blocks": if (Dialogs.Ask("New block", "Name", "", "Create") is { } k) Json.Write(file = Free("blocks", k, ".json"), new JsonObject { ["name"] = k, ["base"] = "BLOCK_WOOD_4X4_1" }); break;
-            case "themes": if (Dialogs.Ask("New scenery", "Name", "", "Create") is { } s) Json.Write(file = Free("themes", s, ".json"), new JsonObject { ["name"] = s, ["base"] = "theme_naboo_surface_2" }); break;
+            case "birds": if (Dialogs.Ask("New bird", "Name", "", "Create") is { } b) Json.Write(file = Free("birds", b, ".json"), new JsonObject { ["name"] = b, ["base"] = Game.Now.Bird }); break;
+            case "enemies": if (Dialogs.Ask("New enemy", "Name", "", "Create") is { } e) Json.Write(file = Free("enemies", e, ".json"), new JsonObject { ["name"] = e, ["base"] = Game.Now.Enemy }); break;
+            case "blocks": if (Dialogs.Ask("New block", "Name", "", "Create") is { } k) Json.Write(file = Free("blocks", k, ".json"), new JsonObject { ["name"] = k, ["base"] = Game.Now.Box }); break;
+            case "themes": if (Dialogs.Ask("New scenery", "Name", "", "Create") is { } s) Json.Write(file = Free("themes", s, ".json"), new JsonObject { ["name"] = s, ["base"] = Game.Now.Scenery }); break;
             case "levels": file = NewLevel(); if (file != null) { Fill(file); OpenLevel(file); return; } break;
             case "pictures": file = AddPicture(); break;
             case "sounds": file = AddSound(); break;
@@ -188,6 +188,8 @@ public sealed partial class CreatePage : ContentControl
         Show(tab switch { "birds" => BirdEditor(doc), "enemies" => EnemyEditor(doc), "blocks" => BlockEditor(doc), "levels" => LevelInfo(doc), _ => SceneryEditor(doc) });
     }
     TextBox NameBox(Form f, Doc doc) { var t = f.Text("name", "Name", "Name"); t.TextChanged += (_, _) => { if (labels.TryGetValue(doc.File, out var l)) l.Text = t.Text; }; return t; }
+    /// <summary>The end of the slider: wood and stone in Seasons already hold as well as 4.</summary>
+    static double MostGrip(BlockInfo info) => Math.Max(4, Math.Ceiling(MaterialValue(info, "friction", 1) * 2));
     static double MaterialValue(BlockInfo b, string key, double other) => b?.Material != null && Catalog.Materials.TryGetValue(b.Material, out var m) && m.TryGetValue(key, out var v) ? Math.Round(v, 3) : other;
     static Form Sub(JsonObject parent, string key, Action changed)
     {
@@ -197,18 +199,18 @@ public sealed partial class CreatePage : ContentControl
     Button Try(string kind, Doc doc) => Ui.Button("Try it", () =>
     {
         var id = $"{(kind == "enemies" ? "enemy" : kind.TrimEnd('s'))}:{mod.Id}/{Path.GetFileNameWithoutExtension(doc.File)}"; if (!State.Profile.Enabled.Contains(mod.Id)) State.Enable(mod, true);
-        var info = Catalog.Blocks.GetValueOrDefault(doc.Data.Text("base", "")); double k = doc.Data.Num("size", 1);
+        var info = Catalog.Blocks.GetValueOrDefault(Game.Same(doc.Data.Text("base", ""))); double k = doc.Data.Num("size", 1);
         MainWindow.Current.Start("cbm_test", kind == "themes" ? Arena.For(kind, null, theme: id) : Arena.For(kind, id, (info?.W ?? .4) * k, (info?.H ?? .4) * k));
     }, "Primary", "\uE768").Tip("Starts the game in a small level made for trying this out");
 
     static readonly (string, string)[] Trails = Features.TrailChoices.Select(t => (t, Features.TrailName(t))).ToArray();
     FrameworkElement BirdEditor(Doc doc)
     {
-        var f = new Form(doc.Data, doc.Touch); var c = Catalog.Characters.FirstOrDefault(x => x.Id == doc.Data.Text("base", "QuiGon")) ?? Catalog.Characters[0]; var info = Catalog.Blocks[c.Def];
+        var f = new Form(doc.Data, doc.Touch); var c = Catalog.Characters.FirstOrDefault(x => x.Id == Game.Same(doc.Data.Text("base", Game.Now.Bird))) ?? Catalog.Characters[0]; var info = Catalog.Blocks[c.Def];
         f.Add(new Pics(mod, doc.File, "birds", c.Def, () => RefreshPicture(doc.File), Try("birds", doc)));
         NameBox(f, doc);
         f.Pick("base", "Moves and sounds like", "Everything you don't change comes from this one.", Picker.Characters, null, after: Edit);
-        f.Choice("side", "Joins", null, new[] { ("both", "Both sides"), ("light", "Bird side"), ("dark", "Pork side") }, "both");
+        if (Game.Now.Sides) f.Choice("side", "Joins", null, new[] { ("both", "Both sides"), ("light", "Bird side"), ("dark", "Pork side") }, "both");
         f.Heading("Power");
         var mine = Library.Own(mod, "birds");
         IEnumerable<PickItem> Powers() => new[] { new PickItem("none", "No power", Group: "Ready-made", About: "Just a bird") }.Concat(Library.Powers.Select(p => new PickItem(p.Id, p.Name, Group: "Ready-made", About: p.About))).Concat(mine.Select(p => new PickItem(p.Id, p.Name, Group: "This mod's scripts", About: p.About))).Concat(Catalog.Characters.Select(x => new PickItem(x.Id, $"{x.Name}'s own", Group: "From the game", About: "Works like the original")));
@@ -217,7 +219,7 @@ public sealed partial class CreatePage : ContentControl
         f.Heading("Flight");
         f.Slider("power", "Launch power", null, .3, 4, .05); f.Slider("size", "Size", null, .4, 4, .05); f.Slider("weight", "Weight", "Heavy birds push through walls.", .1, 12, .1);
         f.Slider("gravity", "Gravity", "0 flies in a straight line, below 0 falls up.", -1, 3, .05); f.Slider("homing", "Homing", "Curves toward the nearest enemy.", 0, 1, .05, 0); f.Slider("shots", "Birds per shot", null, 1, 9, 1);
-        f.Slider("bounce", "Bounce", null, 0, 1.2, .05, MaterialValue(info, "restitution", .2)); f.Slider("friction", "Grip", null, 0, 4, .1, MaterialValue(info, "friction", .5));
+        f.Slider("bounce", "Bounce", null, 0, 1.2, .05, MaterialValue(info, "restitution", .2)); f.Slider("friction", "Grip", null, 0, MostGrip(info), .1, MaterialValue(info, "friction", .5));
         f.Heading("Impact");
         f.Slider("damage", "Damage", "How hard it hits every material.", .1, 10, .1); f.Slider("explodeOnHit", "Explodes on its first hit", "0 is off.", 0, 4, .1, 0);
         f.Choice("trail", "Trail", null, Trails, "none"); f.Pick("icon", "Badge", "The small sign above the bird.", Badges, null, "Chosen for you", show: id => Catalog.Pretty(id.Replace("ABILITY_", "").Replace("_LIGHT", "").Replace("_DARK", "")));
@@ -236,11 +238,11 @@ public sealed partial class CreatePage : ContentControl
 
     FrameworkElement EnemyEditor(Doc doc)
     {
-        var f = new Form(doc.Data, doc.Touch); var info = Catalog.Blocks.GetValueOrDefault(doc.Data.Text("base", "")) ?? Catalog.Blocks["LEVELGOAL_PIG_BATTLEDROID"];
+        var f = new Form(doc.Data, doc.Touch); var info = Catalog.Blocks.GetValueOrDefault(Game.Same(doc.Data.Text("base", ""))) ?? Catalog.Blocks[Game.Now.Enemy];
         f.Add(new Pics(mod, doc.File, "enemies", info.Name, () => RefreshPicture(doc.File), Try("enemies", doc)));
         NameBox(f, doc); f.Pick("base", "Based on", "Everything you don't change comes from this one.", Picker.Enemies, null, after: Edit);
         f.Heading("Body"); f.Slider("size", "Size", null, .4, 4, .05); f.Slider("toughness", "Toughness", "How much it can take.", .1, 40, .1); f.Slider("weight", "Weight", null, .1, 12, .1);
-        f.Slider("bounce", "Bounce", null, 0, 1.2, .05, MaterialValue(info, "restitution", .05)); f.Slider("friction", "Grip", null, 0, 4, .1, MaterialValue(info, "friction", .7)); f.Slider("score", "Points", null, 0, 50000, 500, 5000);
+        f.Slider("bounce", "Bounce", null, 0, 1.2, .05, MaterialValue(info, "restitution", .05)); f.Slider("friction", "Grip", null, 0, MostGrip(info), .1, MaterialValue(info, "friction", .7)); f.Slider("score", "Points", null, 0, 50000, 500, 5000);
         f.Add(Behaviours(doc, "enemies"));
         f.Heading("In the game's own levels"); var extra = new StackPanel();
         void Extra()
@@ -253,11 +255,11 @@ public sealed partial class CreatePage : ContentControl
     }
     FrameworkElement BlockEditor(Doc doc)
     {
-        var f = new Form(doc.Data, doc.Touch); var info = Catalog.Blocks.GetValueOrDefault(doc.Data.Text("base", "")) ?? Catalog.Blocks["BLOCK_WOOD_4X4_1"];
+        var f = new Form(doc.Data, doc.Touch); var info = Catalog.Blocks.GetValueOrDefault(Game.Same(doc.Data.Text("base", ""))) ?? Catalog.Blocks[Game.Now.Box];
         f.Add(new Pics(mod, doc.File, "blocks", info.Name, () => RefreshPicture(doc.File), Try("blocks", doc)));
         NameBox(f, doc); f.Pick("base", "Based on", "Decides its shape and sounds.", Picker.Blocks, null, after: Edit);
         f.Heading("Body"); f.Slider("size", "Size", null, .3, 5, .05); f.Slider("toughness", "Toughness", null, .05, 20, .05); f.Slider("weight", "Weight", null, .05, 12, .05);
-        f.Slider("bounce", "Bounce", null, 0, 1.4, .05, MaterialValue(info, "restitution", .2)); f.Slider("friction", "Grip", "0 is slippery as ice.", 0, 4, .1, MaterialValue(info, "friction", 1)); f.Slider("damage", "Damage", "How much it hurts what it falls on.", .1, 10, .1);
+        f.Slider("bounce", "Bounce", null, 0, 1.4, .05, MaterialValue(info, "restitution", .2)); f.Slider("friction", "Grip", "0 is slippery as ice.", 0, MostGrip(info), .1, MaterialValue(info, "friction", 1)); f.Slider("damage", "Damage", "How much it hurts what it falls on.", .1, 10, .1);
         f.Add(Behaviours(doc, "blocks")); return f.Panel;
     }
 

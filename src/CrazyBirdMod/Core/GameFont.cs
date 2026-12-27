@@ -18,7 +18,7 @@ public static class GameFont
     // Counts up when the way the font is made changes, so everybody gets new files.
     const int Version = 1;
     const int Em = 2048;
-    // How many pixels of the letter sheet make up the font size. Capitals are 50 high, the small ones 40.
+    // How many pixels of the letter sheet make up the font size.
     const double PixelsPerEm = 61, Capital = 50;
 
     readonly record struct Dot(double X, double Y);
@@ -29,17 +29,18 @@ public static class GameFont
     {
         try
         {
-            var from = Path.Combine(game, "data", "fonts", "pc"); var main = Path.Combine(from, "FONT_SPACE_BASIC"); var more = Path.Combine(from, "FONT_SW_BIG_HEADLINE");
-            if (!File.Exists(main + ".dat") || !File.Exists(main + ".png")) return null;
-            var id = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(main + ".dat").Concat(File.ReadAllBytes(main + ".png")).Append((byte)Version).ToArray()))[..10].ToLowerInvariant();
+            var from = Path.Combine(game, "data", "fonts"); var main = Path.Combine(from, Game.Now.Font); var more = Game.Now.MoreFont == null ? null : Path.Combine(from, Game.Now.MoreFont);
+            if (!File.Exists(main + ".dat") || Picture(main) is not { } letters) return null;
+            var id = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(main + ".dat").Concat(File.ReadAllBytes(letters)).Append((byte)Version).ToArray()))[..10].ToLowerInvariant();
             var dir = Path.Combine(Profile.Root, "Play", "Font " + id); string normal = Path.Combine(dir, "normal.ttf"), bold = Path.Combine(dir, "bold.ttf");
             if (File.Exists(normal) && File.Exists(bold)) return dir;
-            Directory.CreateDirectory(dir); var sheet = new Sheet(main); var gold = File.Exists(more + ".dat") && File.Exists(more + ".png") ? new Sheet(more) : null;
+            Directory.CreateDirectory(dir); var sheet = new Sheet(main); var gold = more != null && File.Exists(more + ".dat") && Picture(more) != null ? new Sheet(more) : null;
             Save(normal, Make(Letters(sheet, gold, false), false)); Save(bold, Make(Letters(sheet, gold, true), true));
             return dir;
         }
         catch (Exception) { return null; } // only looks are at stake, and the font of Windows always works
     }
+    static string Picture(string file) => new[] { file + ".png", file + ".pvr" }.FirstOrDefault(File.Exists);
     static void Save(string file, byte[] data) { File.WriteAllBytes(file + ".tmp", data); File.Move(file + ".tmp", file, true); }
 
     // ---- the game's letters --------------------------------------------------------------------
@@ -55,7 +56,7 @@ public static class GameFont
             var b = File.ReadAllBytes(file + ".dat"); int at = 16; int Next() { var v = BinaryPrimitives.ReadInt16BigEndian(b.AsSpan(at)); at += 2; return v; }
             Next(); int name = Next(); at += name; Next(); Tracking = Next(); int count = Next();
             for (int i = 0; i < count; i++) { var c = (char)Next(); int x = Next(), y = Next(), w = Next(), h = Next(), up = Next(); Boxes[c] = (x, y, w, h, up); }
-            BitmapSource p = Imaging.Load(file + ".png"); if (p.Format != PixelFormats.Bgra32) p = new FormatConvertedBitmap(p, PixelFormats.Bgra32, null, 0);
+            BitmapSource p = Picture(file) is var picture && picture.EndsWith(".pvr") ? SpriteLibrary.Pvr(File.ReadAllBytes(picture)) : Imaging.Load(picture); if (p.Format != PixelFormats.Bgra32) p = new FormatConvertedBitmap(p, PixelFormats.Bgra32, null, 0);
             width = p.PixelWidth; height = p.PixelHeight; px = new byte[width * height * 4]; p.CopyPixels(px, width * 4, 0);
         }
         /// <summary>How bright a pixel is, 0 to 255. The letters are light, their edges and shadows dark.</summary>
@@ -66,7 +67,7 @@ public static class GameFont
     {
         var all = new Dictionary<char, Letter>();
         // The game sets its letters large and close together. Small text needs a little more room, and so do thicker letters.
-        double more = bold ? 1.1 : 0, room = bold ? 3.4 : 1;
+        double more = bold ? 1.1 : 0, room = bold ? 3.4 : 1, size = PixelsPerEm / Game.Now.FontSize;
         // foot: letters end this far below the point that the game calls their base
         Letter Read(Sheet s, char c, double foot, double scale, double dark, double bright, double extra)
         {
@@ -75,7 +76,7 @@ public static class GameFont
             var lines = Trace(extra > 0 ? Thicken(ink, W, H, extra) : ink, W, H).Select(l => l.Select(p => new Dot((p.X - edge) * scale + room / 2, (up + foot - (p.Y - edge)) * scale)).ToList()).ToList();
             return new((w + s.Tracking) * scale + room, lines);
         }
-        foreach (var c in sheet.Boxes.Keys) all[c] = Read(sheet, c, 6, 1, 0, 255, more);
+        foreach (var c in sheet.Boxes.Keys) all[c] = Read(sheet, c, Game.Now.Foot, size, 0, 255, more / size);
         // The big golden letters are drawn in the same hand and know a few more characters. They are fatter, so they never need to be thickened.
         if (gold != null) foreach (var c in gold.Boxes.Keys) if (!all.ContainsKey(c)) all[c] = Read(gold, c, 16, Capital / 60, 60, 130, 0);
         foreach (var l in all.Values) l.Lines.RemoveAll(x => Math.Abs(Area(x)) < 3);
@@ -177,7 +178,7 @@ public static class GameFont
 
     static byte[] Make(Dictionary<char, Letter> letters, bool bold)
     {
-        const double unit = Em / PixelsPerEm; int up = (int)(1.02 * Em), down = (int)(.31 * Em), thick = (int)(3 * unit);
+        double unit = Em / PixelsPerEm; int up = (int)(1.02 * Em), down = (int)(.31 * Em), thick = (int)(3 * unit);
         // The first glyph stands for characters that the font doesn't have. Windows takes those from another font, so it stays empty.
         var codes = letters.Keys.Order().ToList(); var glyphs = new List<(int Advance, List<List<(int X, int Y)>> Lines)> { (Em / 2, []) };
         foreach (var c in codes)

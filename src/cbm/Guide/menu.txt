@@ -7,8 +7,8 @@ or just a page with its settings. The cheat menu in Mods/cheat_menu is made with
   p:head("Birds")                                   a heading
   p:toggle("mt_glow", "Glowing birds", "The line at the bottom explains it", function(on) ... end)
   p:slider("mt_size", "Size", "", 0.5, 3, 0.1, 1, function(value) ... end)          smallest, largest, step, normal
-  p:choice("mt_what", "Drops", "", { { "BLOCK_TNT_3X3", "TNT" }, { "yoda", "Yoda" } }, function(id) ... end)
-  p:action("mt_boom", "Blow it up", "", function() CBM.explode(7, -1, 3, 2) end)
+  p:choice("mt_what", "Drops", "", { { "BLOCK_TNT_3X3", "TNT" }, { "[[yoda", "Yoda||BLOCK_WOOD_4X4_1", "Wood]]" } }, function(id) ... end)
+  p:action("mt_boom", "Blow it up", "", function() CBM.explode([[7, -1, 3, 2||70, -10, 3, 20]]) end)
   local more = p:sub("More tools", "Opens a page of its own")                        then more:toggle(...) and so on
   p:info("Enemies left", function() return #CBM.enemiesAlive() end)                  a line that is always up to date
   p:live(function() return rows end)                rows that are made again every time the page is shown
@@ -20,10 +20,10 @@ A SWITCH THAT DOES SOMETHING ALL THE TIME
   Give it a table instead of a function. Everything in it only runs while the switch is on.
   p:toggle("mt_rain", "Rain of rocks", "", {
     on = function() end,  off = function() end,  start = function() end,             start: a level begins
-    frame = function(dt) if CBM.every("mt_rain", 0.5, dt) then CBM.spawn("BLOCK_ROCK_ROUND_2X2_1", 7, -8) end end,
+    frame = function(dt) if CBM.every("mt_rain", 0.5, dt) then CBM.spawn("BLOCK_ROCK_ROUND_2X2_1", [[7, -8||70, -80]]) end end,
     launch = function(bird) end,  ability = function(bird) end,  hit = function(bird, other, force) end,
     gone = function(enemy) end,  broken = function(block) end,  create = function(object, definition) end,
-    draw = function() CBM.ring(7, -1, 0.5, 4, 255, 122, 26) end })
+    draw = function() CBM.ring([[7, -1, 0.5||70, -10, 5]], 4, 255, 122, 26) end })
 
 THE MENU ITSELF
   CBM.openMenuWith("DELETE")      another key      CBM.hideTab("Tools")      CBM.orderTabs({ "My tools", "Mod levels" })
@@ -34,8 +34,8 @@ HANDY FOR TOOLS
   CBM.objectAt(x, y)   CBM.cursorWorld()   CBM.screenBox()         what is there, where the mouse is, what is on the screen
   CBM.remake(o, id, size)   CBM.resize(o, 2)   CBM.hold(o, true)   turn it into something else, size, hang it in the air
   CBM.give(o, "shield", { hits = 3 })   CBM.give(o)                a behaviour from cbm list behaviours, and none any more
-  CBM.tie(a, b, "glue")   CBM.build("tower", 7, 0)                 glue, hinge or spring. The buildings of cbm list buildings
+  CBM.tie(a, b, "glue")   CBM.build("tower", [[7||70]], 0)                 glue, hinge or spring. The buildings of cbm list buildings
   CBM.shoot(angle, pull)   CBM.aimAt(id, x, y)   CBM.useAbility()   CBM.putOnSlingshot(id)      plays by itself
   local s = CBM.snapshot()   CBM.restore(s)                        the whole level as it was
-  CBM.bendGravity("mine", function(dt) return 1.7, 0 end)          gravity to the right. nil instead of the function ends it
+  CBM.bendGravity("mine", function(dt) return [[1.7||17]], 0 end)          gravity to the right. nil instead of the function ends it
   CBM.pieces, CBM.birdList, CBM.sounds, CBM.tunes, CBM.sceneries   lists of everything the game has, with names to show

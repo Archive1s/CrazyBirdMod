@@ -13,7 +13,7 @@ public sealed class LivePage : ContentControl
 {
     readonly TextBox log = new() { IsReadOnly = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, TextWrapping = TextWrapping.Wrap, VerticalContentAlignment = VerticalAlignment.Top };
     readonly TextBlock status = Ui.Text("", 12.5, soft: true).Pad(0, 3); readonly StackPanel controls; readonly TextBox code;
-    readonly List<string> history = new(); int at; string spawn = "BLOCK_TNT_3X3"; bool waiting;
+    readonly List<string> history = new(); int at; string spawn = Game.Same("BLOCK_TNT_3X3"); bool waiting;
 
     public LivePage()
     {
@@ -32,7 +32,7 @@ public sealed class LivePage : ContentControl
             var own = Picker.Own(State.Enabled, null, "birds", "enemies", "blocks");
             if (Picker.Show("Object to spawn", own.Concat(Builder.SpawnList().Select(s => new PickItem(s.Id, s.Name, Catalog.Blocks[s.Id].Sprite, s.Group))), spawn) is { } id) { spawn = id; what.Content = Picker.NameOf(null, id); }
         });
-        var drop = Ui.Button("Drop it in", () => State.Live?.Send($"CBM.spawn({Lua.Str(spawn.Contains(':') ? spawn.Replace('/', '_') : spawn)}, 5, -4)"));
+        var drop = Ui.Button("Drop it in", () => State.Live?.Send($"CBM.spawn({Lua.Str(spawn.Contains(':') ? spawn.Replace('/', '_') : spawn)}, 5 * CBM.U, -4 * CBM.U)"));
         controls = Ui.V(0, actions, Ui.H(8, what, drop).Pad(0, 0, 0, 14), Ui.Cols("* auto", code, Ui.Button("Run", Run).Pad(8)));
         Content = Ui.Rows("auto auto *", Ui.V(0, Ui.Title("Live"), status), controls, log.Pad(0, 14)).Pad(32, 26, 24, 24);
         State.LiveChanged += Update; State.LogChanged += Later; Update(); Show();
@@ -59,10 +59,11 @@ public sealed class SettingsPage : ContentControl
         var p = State.Profile; var rows = new StackPanel { MaxWidth = 740, MinWidth = 560, HorizontalAlignment = HorizontalAlignment.Left };
         void Add(UIElement e) => rows.Children.Add(e);
         Add(Ui.Title("Settings")); Add(Ui.Heading("Game"));
-        Add(Ui.Row("Angry Birds Star Wars II", State.HasGame ? p.GamePath : "Not found yet. Choose the folder that holds AngryBirdsStarWarsII.exe.", Ui.Button("Choose folder", () =>
+        Add(Ui.Row(Game.Now.Name, State.HasGame ? p.GamePath : $"Not found yet. Choose the folder that holds {Game.Now.Exe}.", Ui.Button("Choose folder", () =>
         {
             var d = new OpenFolderDialog { Title = "Choose the game's folder", InitialDirectory = State.HasGame ? p.GamePath : Profile.Home }; if (d.ShowDialog() != true) return;
-            p.GamePath = GameFinder.Choose(d.FolderName); State.Save(); Lettering.Apply(p.GamePath); Fill();
+            var (game, dir) = GameFinder.Which(d.FolderName); if (game != Game.Now) { State.Switch(game, dir); return; }
+            p.GamePath = dir; State.Save(); Lettering.Apply(p.GamePath); Fill();
         })));
         if (Profile.Root != Profile.Home) Add(Ui.Row("Your mods", $"Windows protects the folder of CrazyBirdMod, so your mods and settings are kept in {Profile.Root}", Ui.Button("Open folder", () => { Directory.CreateDirectory(Profile.ModsDir); Process.Start(new ProcessStartInfo(Profile.Root) { UseShellExecute = true }); })));
         string size = $"{p.Width} x {p.Height}"; var sizes = new[] { "1024 x 768", "1280 x 720", "1366 x 768", "1600 x 900", "1920 x 1080", "2560 x 1440" }.Append(size).Distinct();

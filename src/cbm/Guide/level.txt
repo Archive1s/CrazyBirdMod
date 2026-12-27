@@ -5,15 +5,16 @@ One unit is ten squares of the game's grid: "wood 4x4" is 0.4 wide and 0.4 high.
 continues a line. Sums work wherever a number does: 5+i*0.4, right(tower)+0.2. Capital letters don't matter.
 
 HEAD
-  name: Droid Fortress              what players see
-  side: light                       light = birds shoot at pigs, dark = pigs shoot at birds
-  scenery: Tatooine canyon          cbm list scenery
-  birds: Yoda x2, Chewbacca         in this order. A bird of the mod works by its own name: Night Owl
+  name: [[Droid Fortress||Snow Fortress ]]              what players see
+[[  side: light                       light = birds shoot at pigs, dark = pigs shoot at birds
+  scenery: Tatooine canyon ||  scenery: Winter Wonderham]]         cbm list scenery
+  birds: [[Yoda x2, Chewbacca||The Blues x2, Bomb]]         in this order. A bird of the mod works by its own name: Night Owl
   music: boss                       cbm list music, or a sound of the mod. Left out: what the scenery has
   gravity: 1                        0.5 is half, 0 is space
   floor: yes                        no = nothing below, everything falls out of the level
   stars: auto                       or the scores for two and three stars: 30000 45000
-  sling: 0 1.2                      moves the slingshot: x, and how high the ground under it is
+[[||  water: 1.2                        floods the level up to this height. Wood floats, stone sinks
+]]  sling: 0 1.2                      moves the slingshot: x, and how high the ground under it is
 Only the name has to be there.
 
 PIECES
@@ -27,19 +28,22 @@ Words that can follow:
   mirrored  the other way round                 times N   N of them, on top of each other
   step DX [DH]  with times: next to each other  glued     all pieces of it stick together
   as NAME   a name for joints, sums, scripts    around X H R A   on a circle, standing on its rim, at angle A
-  size W H  for water, wind and zones           radius R  for planet gravity and bubbles
+[[  size W H  for water, wind and zones           radius R  for planet gravity and bubbles
   force F   how strong water, wind or gravity is     towards up/right/down/left   where wind pushes
   blast F, reach R, damage D   for TNT          pattern 1-4   how a laser shoots
-  {"density": 2}   any raw value of the game's level files, as JSON
+||  blast F, reach R, damage D   for TNT
+]]  {"density": 2}   any raw value of the game's level files, as JSON
 
   wood, glass or stone with 1x1 1x2 1x4 1x8 1x10 2x2 2x4 4x4, "ball 2x2", "ball 4x4", "ramp 4x4", "roof 4x4"
-  tnt, big tnt, armoured tnt        enemy (a battle droid, or a clone trooper on the dark side), or one by name
+[[  tnt, big tnt, armoured tnt        enemy (a battle droid, or a clone trooper on the dark side), or one by name
   coin, planet gravity, wind, water, sea, air bubble, ball of water, slow zone, destroyer, enemy trap, laser cannon
-  Around 600 more: cbm list blocks <word>, cbm list enemies. Pieces of the mod work by their own names.
+  Around 600 more:||  tnt, halloween tnt, chinese rocket  enemy (a pig), or one by name: small pig, big pig, helmet pig, king pig
+  blue portal, purple portal, red portal, yellow portal: always two of one colour. What goes into one comes out of the other
+  Around 700 more:]] cbm list blocks <word>, cbm list enemies. Pieces of the mod work by their own names.
 
 BUILDINGS
   hut, tower, bridge, pyramid, wall, castle, bomb, dominoes, seesaw, wrecker, windmill, lift, wagon, random
-  They take the same words as pieces, and enemies to put inside:  castle at 7 with sebulba, battle droid
+  They take the same words as pieces, and enemies to put inside:  castle at 7 with [[sebulba, battle droid||king pig, small pig]]
 
 GROUND
   ground 4 to 6.4 height 0.6        solid ground, standing on the floor. "round" lets both ends slope down
@@ -58,8 +62,8 @@ DRAW IT
   One letter is one square of 0.4. X is the middle of the drawing. "map at 6 1.5" puts it at height 1.5, "cell 0.2" makes squares half
   as large. Pieces settle downwards, "grid" keeps every piece exactly in its square.
     W wood  G glass  S stone    = - _  wooden, glass, stone beams    | ! I  wooden, glass, stone posts
-    E enemy   T tnt   B big tnt   O stone ball   o wooden ball   ^ roof   $ coin   # ground   . or space nothing
-  Longer runs of beams become one long beam. Own letters, before the map:  key N nute gunray
+    E enemy   T tnt   B big tnt   O stone ball   o wooden ball   ^ roof[[   $ coin||]]   # ground   . or space nothing
+  Longer runs of beams become one long beam. Own letters, before the map:  key N [[nute gunray||king pig]]
 
 REPEAT, CHOOSE, REMEMBER
   repeat 5 as i          ...  end   i counts 0 1 2 3 4 (without "as" it is called i too)
@@ -101,8 +105,9 @@ SCRIPT
 A LARGER EXAMPLE
 
 name: Canyon Crossing
-scenery: Tatooine canyon
-birds: Obi-Wan Kenobi, Yoda x2
+[[scenery: Tatooine canyon
+birds: Obi-Wan Kenobi, Yoda x2||scenery: Halloween
+birds: Chuck, Bomb, The Blues x2]]
 
 ground 3.4 to 5 height 0.6 round
 platform 6 to 7.6 height 1.6
@@ -126,8 +131,8 @@ end
 
 wood 1x10 at 5.1 2.5 as arm
 pin arm motor 2
-repeat 6
+[[repeat 6
   coin at 1.6 + i*0.3 mid 2.6 + sin(i*36)*0.5
 end
-stone ball 4x4 at 8.2 2.2 as ball
+||]]stone ball 4x4 at 8.2 2.2 as ball
 chain 8.2 4 to ball

@@ -9,11 +9,11 @@ public sealed record Finding(string Text, List<LevelObject> Which, bool Serious)
 /// <summary>How birds fly. All of them leave the slingshot at the same speed and follow the same curve, which was measured in the running game.</summary>
 public static class Flight
 {
-    public const double Speed = 4.06, Back = .45, Height = .91, Radius = .15;
+    public static double Speed => Game.Now.Speed; public static double Back => Game.Now.Back; public static double Height => Game.Now.Height; public static double Radius => Game.Now.Radius;
     /// <summary>Where a bird is some seconds after it was shot at an angle in degrees.</summary>
     public static Point At(Level l, double angle, double seconds)
     {
-        double a = angle * Math.PI / 180, c = Math.Cos(a), s = Math.Sin(a); return new(l.SlingX - .03 - Back * c + Speed * c * seconds, l.SlingY - Height + Back * s - Speed * s * seconds + l.Gravity * seconds * seconds / 2);
+        double a = angle * Math.PI / 180, c = Math.Cos(a), s = Math.Sin(a); return new(l.SlingX - Game.Now.Lean - Back * c + Speed * c * seconds, l.SlingY - Height + Back * s - Speed * s * seconds + l.Gravity * seconds * seconds / 2);
     }
     /// <summary>The flat and the steep way to hit a point, in degrees. Empty when it is too far away.</summary>
     public static List<double> Aim(Level l, double x, double y)
@@ -24,7 +24,7 @@ public static class Flight
             double a = high ? 1 : .5, v = Speed, g = l.Gravity; bool ok = true;
             for (int i = 0; i < 12; i++)
             {
-                double dx = x - (l.SlingX - .03 - Back * Math.Cos(a)), up = l.SlingY - Height + Back * Math.Sin(a) - y; if (Math.Abs(g) < .02) { a = Math.Atan2(up, dx); if (high) ok = false; continue; }
+                double dx = x - (l.SlingX - Game.Now.Lean - Back * Math.Cos(a)), up = l.SlingY - Height + Back * Math.Sin(a) - y; if (Math.Abs(g) < .02) { a = Math.Atan2(up, dx); if (high) ok = false; continue; }
                 double root = Math.Pow(v, 4) - g * (g * dx * dx + 2 * up * v * v); if (root < 0) { ok = false; break; } a = Math.Atan2(v * v + (high ? 1 : -1) * Math.Sqrt(root), g * dx); if (a > Math.PI) a -= 2 * Math.PI;
             }
             if (ok) found.Add(a * 180 / Math.PI);
@@ -57,6 +57,9 @@ public static class LevelCheck
         if (missing.Count > 0) found.Add(new(S(missing.Count, "1 thing doesn't exist any more", "things don't exist any more"), missing, true));
         if (l.Birds.Count == 0) found.Add(new("There are no birds to shoot", new(), true));
         if (!all.Any(x => x.L?.Info.Goal == true)) found.Add(new("It needs an enemy", new(), true));
+
+        var alone = all.Where(x => x.L?.Info.Material == "portal").GroupBy(x => x.O.Type).Where(g => g.Count() == 1).Select(g => g.First().O).ToList();
+        if (alone.Count > 0) found.Add(new(S(alone.Count, "1 portal leads nowhere. It needs a second one of the same colour", "portals lead nowhere. Each needs a second one of the same colour"), alone, false));
 
         // Everything that can bump into something, and which of it is tied together.
         var solid = all.Where(x => x.L != null && !x.L.Area && !x.L.Veil && !x.L.Info.Ghost && x.L.Info.Material is not ("sensor" or "missing")).Select(x => { var p = Shapes.Outline(x.L, x.O.X, x.O.Y, x.O.Angle); return (x.O, x.L, P: p, B: Shapes.Bounds(p)); }).OrderBy(x => x.B.X).ToList();

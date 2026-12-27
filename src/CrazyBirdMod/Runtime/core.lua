@@ -9,9 +9,11 @@ local g = _G
 local pairs, ipairs, type, tostring, pcall, unpack = g.pairs, g.ipairs, g.type, g.tostring, g.pcall, g.unpack
 local math, string, table = g.math, g.string, g.table
 local env = g.getfenv(1)
+local GAME = CBM_GAME or {} -- what is different from Star Wars II in another game, see classic.lua
+local U = GAME.unit or 1    -- how much larger lengths and speeds are there
 
 CBM = {
-  version = "1.0", mods = {}, characters = {}, enemies = {}, blocks = {}, levels = {}, texts = {},
+  version = "1.1", game = GAME.id or "sw2", U = U, mods = {}, characters = {}, enemies = {}, blocks = {}, levels = {}, texts = {},
   powers = {}, enemyBehaviours = {}, blockBehaviours = {}, actions = {}, timeScales = {},
 }
 local CBM = CBM
@@ -142,6 +144,11 @@ local scriptEnv = g.setmetatable({ print = CBM.log }, {
   __index = function(_, k) local v = env[k]; if v == nil then v = g[k] end return v end,
   __newindex = function(_, k, v) env[k] = v end,
 })
+g.rawset(scriptEnv, "setPosition", function(n, x, y, ...)
+  env.setPosition(n, x, y, ...)
+  local o = objects.world[n]
+  if o then CBM.clear(o, x, y) end
+end)
 local function compile(code, name)
   local fn, err = g.loadstring(code, name)
   if fn then g.setfenv(fn, scriptEnv) end
@@ -189,14 +196,17 @@ local pristine
 local isBird, isEnemy = {}, {}
 CBM.isBird, CBM.isEnemy = isBird, isEnemy
 local function scaleField(b, k, m) if type(b[k]) == "number" and m ~= 1 then b[k] = b[k] * m end end
-local function material(b) return blockTable.materials[b.material] or {} end
+local MATERIAL = GAME.materialField or "material"
+local function material(b) return blockTable.materials[b[MATERIAL]] or {} end
 local function own(b, k) if b[k] == nil then b[k] = material(b)[k] end return b[k] end
 local function resize(b, s)
+  if GAME.resize then return GAME.resize(b, s) end
   for _, k in ipairs({ "radius", "width", "height", "scale", "scaleX", "scaleY" }) do scaleField(b, k, s) end
 end
 
 -- Pictures made at 2 or 3 times the game's own resolution are drawn that much smaller.
 local function sharpen(b, detail)
+  if GAME.sharpen then return GAME.sharpen(b, detail) end
   if not detail or detail == 1 then return end
   if not b.scaleX or not b.scaleY then b.scale = (b.scale or 1) / detail end
   if b.scaleX then b.scaleX = b.scaleX / detail end
@@ -237,20 +247,20 @@ local function applyTuning()
     for _, k in ipairs(pristine.keys) do b[k] = src[k] end
     if isBird[name] then
       local s = num("bird_size", 1)
-      scaleField(b, "radius", s); scaleField(b, "scale", s)
+      if GAME.resize then GAME.resize(b, s) else scaleField(b, "radius", s); scaleField(b, "scale", s) end
       scaleField(b, "density", num("bird_weight", 1))
       if b.restitution then b.restitution = math.min(1.4, b.restitution + num("bird_bounce", 0)) end
     elseif isEnemy[name] then
       if b.type == "circle" then
         local s = num("enemy_size", 1)
-        scaleField(b, "radius", s); scaleField(b, "scale", s)
+        if GAME.resize then GAME.resize(b, s) else scaleField(b, "radius", s); scaleField(b, "scale", s) end
       end
       scaleField(b, "strength", num("enemy_toughness", 1))
       scaleField(b, "density", num("enemy_weight", 1))
       scaleField(b, "destroyedScoreInc", num("enemy_score", 1))
       if b.restitution then b.restitution = math.min(1.4, b.restitution + num("enemy_bounce", 0)) end
       if on("one_hit") then b.strength = 0.01; b.defence = 0 end
-    else tuneSubstance(b, b.material, src.density == 0) end
+    else tuneSubstance(b, b[MATERIAL], src.density == 0) end
     local t = C.tuning and C.tuning.blocks and C.tuning.blocks[name]
     if t then
       for k, v in pairs(t) do
@@ -318,6 +328,7 @@ local PREFIX = { bird = "CBMBird_", enemy = "LEVELGOAL_CBM_", block = "CBM_BLOCK
 function CBM.resolve(id)
   if type(id) ~= "string" then return nil end
   if blockTable.blocks[id] then return id end
+  if GAME.same and GAME.same[id] then return GAME.same[id] end
   if Characters.list[id] then return Characters.list[id].def end
   local kind, name = string.match(id, "^(%a+):(.+)$")
   name = name or id
@@ -343,6 +354,7 @@ end
 
 -- Private material and damage table, so an add-on never changes the thing it is based on.
 local function privateMaterial(b, id, dmg)
+  if GAME.damage then return GAME.damage(b, "CBM_" .. id, dmg) end
   local src = blockTable.materials[b.material]
   if not src then return end
   local m = copy(src)
@@ -373,7 +385,11 @@ function CBM.addCharacter(c)
   if c.friction then b.friction = c.friction end
   b.cbmBird = { id = c.id, power = c.abilityPower or 1, explode = c.explodeOnHit, trail = c.trail, shots = c.shots, gravity = c.gravity, homing = c.homing, mod = c.mod }
   b.cbmPower = c.power
-  if c.ability == "none" then b.specialty = nil
+  if GAME.dressBird then
+    local power, from = CBM.powers[c.ability], c.ability and Characters.list[c.ability]
+    if power then b.cbmBird.ability = c.ability end
+    GAME.dressBird(b, c, power, not power and from and blockTable.blocks[from.def])
+  elseif c.ability == "none" then b.specialty = nil
   elseif CBM.powers[c.ability] then
     for k in pairs(b) do if string.find(k, "^specialty") then b[k] = nil end end
     b.specialty = "CBM_POWER"
@@ -390,7 +406,7 @@ function CBM.addCharacter(c)
   end
   if c.icon then b.iconSprite = c.icon end
   local s = c.sprites
-  if s then
+  if s and not GAME.dressBird then
     local n = s.normal
     b.sprites = merge(copy(b.sprites or {}), { default = n, flying = s.flying or n, action = s.action or s.flying or n, collision = s.damaged or n, yell = s.flying or n, blink = s.blink or n })
     if b.sprites.timer then b.sprites.timer = { n, n, n } end
@@ -421,7 +437,8 @@ function CBM.addEnemy(e)
   local def = PREFIX.enemy .. e.id
   local b = copy(src)
   b.definition = def
-  if e.sprites then swapSprites(b, e.sprites, string.sub(b.sprite or b.spriteFreeze or "TARGET_", 1, 7)) end
+  if e.sprites and GAME.dressEnemy then GAME.dressEnemy(b, e.sprites)
+  elseif e.sprites then swapSprites(b, e.sprites, string.sub(b.sprite or b.spriteFreeze or "TARGET_", 1, 7)) end
   own(b, "strength"); own(b, "defence"); own(b, "density")
   if e.size then resize(b, e.size) end
   sharpen(b, e.detail)
@@ -450,6 +467,7 @@ function CBM.addBlock(x)
         if type(d) == "table" then d.sprite = (d.max or 100) < 100 and x.sprites.damaged or x.sprites.normal end
       end
     end
+    if GAME.dressBlock then GAME.dressBlock(b) end
   end
   if x.size then resize(b, x.size) end
   sharpen(b, x.detail)
@@ -467,9 +485,15 @@ function CBM.addBlock(x)
 end
 
 function CBM.addTheme(t)
-  local src = blockTable.themes[t.base or "theme_naboo_surface_2"]
+  local base = t.base or GAME.theme or "theme_naboo_surface_2"
+  local src = blockTable.themes[base]
   if not src then CBM.log("ERROR theme " .. tostring(t.id) .. ": no theme called " .. tostring(t.base)); return end
   local n = copy(src)
+  if GAME.dressTheme then
+    GAME.dressTheme(n, t, base)
+    blockTable.themes[t.id] = merge(n, t.override)
+    return
+  end
   if t.sky then n.skyColor = { r = t.sky[1], g = t.sky[2], b = t.sky[3] } end
   if t.music then n.music = t.music end
   if t.layers then
@@ -492,14 +516,15 @@ end
 local function patchTarget(name)
   local kind, id = string.match(name, "^(%a+):(.+)$")
   if kind == "theme" then return blockTable.themes[id] end
-  if kind == "particle" then return particleTable.particles[id] end
+  if kind == "particle" then return particleTable and particleTable.particles[id] end
   if kind == "damage" then return blockTable.damageFactors[id] end
   if kind == "material" then return blockTable.materials[id] end
-  if kind == "sound" then return audioData.sounds[id] end
+  if kind == "sound" then return audioData and audioData.sounds[id] end
   if kind == "world" then return worldAttributes end
   return blockTable.blocks[name] or (Characters.list[name] and blockTable.blocks[Characters.list[name].def]) or blockTable.materials[name]
 end
 
+local late = {} -- changes to particles and sounds, in a game that loads those after the blocks
 hook("loadBlockData", function(orig, ...)
   orig(...)
   -- The victory screen uses these for every bird, and add-on birds have no quests. This script is loaded
@@ -511,7 +536,7 @@ hook("loadBlockData", function(orig, ...)
   end)
   guard("block data", function()
     for n, b in pairs(blockTable.blocks) do
-      if b.controllable and b.group == "birds" then isBird[n] = true end
+      if b.controllable and b.group == "birds" and not (GAME.notBird and GAME.notBird(n)) then isBird[n] = true end
       if b.levelGoal then isEnemy[n] = true end
     end
     local counts = { 0, 0, 0, 0 }
@@ -530,13 +555,15 @@ hook("loadBlockData", function(orig, ...)
       each(m.themes, 4, CBM.addTheme)
       for n, p in pairs(m.patches or {}) do
         local t = patchTarget(n)
-        if t then merge(t, p) else CBM.log("ERROR " .. m.id .. ": nothing called " .. n .. " to patch") end
+        if t then merge(t, p)
+        elseif GAME.id and (string.find(n, "^particle:") or string.find(n, "^sound:")) then late[#late + 1] = { m.id, n, p }
+        else CBM.log("ERROR " .. m.id .. ": nothing called " .. n .. " to patch") end
       end
     end
     CBM.currentMod = nil
     emit("data", blockTable)
     pristine = { blocks = {}, materials = {}, world = copy(worldAttributes),
-      keys = { "radius", "width", "height", "scale", "scaleX", "scaleY", "density", "restitution", "friction", "strength", "defence", "destroyedScoreInc", "cbmPower",
+      keys = { "radius", "width", "height", "scale", "scaleX", "scaleY", "cbmSize", "density", "restitution", "friction", "strength", "defence", "destroyedScoreInc", "cbmPower",
         "explosionForce", "explosionMinForce", "explosionDamage", "smallExplosionForce", "explosionRadius", "explosionDamageRadius", "smallExplosionRadius" } }
     for n, b in pairs(blockTable.blocks) do
       -- The game copies these from the material when it first creates an object. Doing it now means
@@ -565,15 +592,20 @@ end
 ---------------------------------------------------------------- sprites, sounds
 hook("createAssets", function(orig, ...)
   orig(...)
+  if GAME.id then GAME.particleTable = particleTable end
+  for _, l in ipairs(late) do
+    local t = patchTarget(l[2])
+    if t then merge(t, l[3]) else CBM.log("ERROR " .. l[1] .. ": nothing called " .. l[2] .. " to patch") end
+  end
   for _, s in ipairs(C.sheets or {}) do
-    guard("sheet " .. s, function() g.ResourceManager.native_createSpriteSheet(imagePath .. "/pc/" .. s) end)
+    guard("sheet " .. s, GAME.addSheet or function() g.ResourceManager.native_createSpriteSheet(imagePath .. "/pc/" .. s) end, s)
   end
   for _, m in ipairs(C.mods or {}) do
     for id, a in pairs(m.sounds or {}) do
-      guard("sound " .. id, function()
+      guard("sound " .. id, GAME.addSound or function()
         g.ResourceManager.native_createAudio(audioPath .. "/" .. a.path, id, false, false)
         audioData.sounds[id] = { path = audioPath .. "/" .. a.path, name = id, flag = a.loop or false, channel = a.channel or 3, volume = a.volume or 1 }
-      end)
+      end, id, a)
     end
   end
   emit("assets")
@@ -582,7 +614,13 @@ end)
 function CBM.play(id, volume)
   local own = CBM.currentMod and (CBM.currentMod .. "_" .. id)
   if own and audioData.sounds[own] then id = own end
+  if GAME.sounds then id = getAudioName(GAME.sounds[id] or id) end
   playAudio(id, volume)
+end
+-- One of the game's own sounds. The scripts here use the names of Star Wars II for them.
+function CBM.sound(id)
+  if GAME.sounds then return playAudio(getAudioName(GAME.sounds[id] or id), 1, false) end
+  g.res.playAudio(id)
 end
 
 ---------------------------------------------------------------- characters: availability
@@ -604,12 +642,14 @@ if SettingsWrapper then
 end
 
 ---------------------------------------------------------------- physics
-local GRAVITY = 1.11 -- acceleration per unit of world gravity, measured in the running game
-local MAX_SPEED = 4.79 -- the engine never lets anything move faster than this
-local rawGravity, baseWX, baseWY = setWorldGravity, 0, 1.7
+local GRAVITY = GAME.gravity or 1.11 -- acceleration per unit of world gravity, measured in the running game
+local NORMAL = GAME.normalGravity or 1.7 -- the world gravity of an ordinary level
+local WIND = NORMAL / 1.7
+local rawGravity, baseWX, baseWY = setWorldGravity, 0, NORMAL
+CBM.normalGravity = NORMAL
 function setWorldGravity(x, y)
   baseWX, baseWY = x or 0, y or 0
-  return rawGravity(baseWX + num("wind", 0), baseWY * num("gravity", 1) * (state.gravityFactor or 1))
+  return rawGravity(baseWX + num("wind", 0) * WIND, baseWY * num("gravity", 1) * (state.gravityFactor or 1))
 end
 function CBM.setGravityFactor(f) state.gravityFactor = f; setWorldGravity(baseWX, baseWY) end
 -- How fast things in the air gain speed downwards.
@@ -665,7 +705,7 @@ function CBM.near(x, y, radius, fn)
     local dx, dy = o.x - x, o.y - y
     local d = math.sqrt(dx * dx + dy * dy)
     if d < radius then
-      if d < 0.02 then fn(o, 0, 0, -1) else fn(o, d, dx / d, dy / d) end
+      if d < 0.02 * U then fn(o, 0, 0, -1) else fn(o, d, dx / d, dy / d) end
     end
   end)
 end
@@ -690,7 +730,7 @@ function CBM.objectAt(x, y)
   for _, o in pairs(world()) do
     if o.x and (o.density or 0) > 0 then
       local d = (o.x - x) ^ 2 + (o.y - y) ^ 2
-      if d < 0.12 and (not bd or d < bd) then best, bd = o, d end
+      if d < 0.12 * U * U and (not bd or d < bd) then best, bd = o, d end
     end
   end
   return best
@@ -702,6 +742,7 @@ end
 
 ---------------------------------------------------------------- effects other code builds on
 function CBM.particles(name, x, y, amount)
+  name = GAME.particles and GAME.particles[name] or name
   if not particleTable or not particleTable.particles[name] then return end
   local wx, wy = physicsToWorldTransform(x, y)
   putParticles({ particles = name, amount = amount or 1, worldX = wx, worldY = wy })
@@ -724,18 +765,18 @@ end
 -- The game's own makeClickExplosion divides by distance and locks up when it goes off exactly on an
 -- object, so this is a replacement for it.
 local function explodeNow(x, y, power, radius, quiet)
-  if not quiet then g.res.playAudio("tnt_explodes") end
+  if not quiet then CBM.sound("tnt_explodes") end
   CBM.particles("explosion", x, y, 1)
   CBM.particles("explosionBuff", x, y, quiet and 3 or 8)
   if power >= 1.5 then CBM.shake(math.min(3, power), 0.45) end
   CBM.near(x, y, radius, function(o, d, dx, dy)
     local f = 1 - d / radius
-    push(o, dx * f * 4 * power, dy * f * 4 * power)
+    push(o, dx * f * 4 * U * power, dy * f * 4 * U * power)
     local hit = 60 * power * f
     if hit > (o.defence or 0) * 0.5 then CBM.hurt(o, hit) end
   end)
 end
-function CBM.explode(x, y, power, radius, quiet) if x and y then CBM.later(explodeNow, x, y, power or 1, radius or 1.2, quiet) end end
+function CBM.explode(x, y, power, radius, quiet) if x and y then CBM.later(explodeNow, x, y, power or 1, radius or 1.2 * U, quiet) end end
 
 ---------------------------------------------------------------- pictures that belong to one scenery
 -- The game only keeps the current scenery's sprite sheets in memory and crashes when an object needs a
@@ -745,14 +786,14 @@ for id, names in pairs(C.spriteGroups or {}) do
   for n in string.gmatch(names, "%S+") do groupsOf[n] = groupsOf[n] or {}; table.insert(groupsOf[n], id) end
 end
 local loaded, borrowed, needs, borrowedFor = {}, {}, {}, nil
-for name, value in pairs({ loadAssets = true, loadImages = true, loadCompoSprites = true, releaseAssets = false, releaseImages = false, releaseCompoSprites = false }) do
-  hook(name, function(orig, list, ...)
-    for _, id in ipairs(type(list) == "table" and list or {}) do
-      loaded[id] = value
-      if not value then for i = #borrowed, 1, -1 do if borrowed[i] == id then table.remove(borrowed, i) end end end
-    end
-    return orig(list, ...)
-  end)
+function CBM.markLoaded(list, value)
+  for _, id in ipairs(type(list) == "table" and list or {}) do
+    loaded[id] = value
+    if not value then for i = #borrowed, 1, -1 do if borrowed[i] == id then table.remove(borrowed, i) end end end
+  end
+end
+for name, value in pairs(GAME.loadPictures and {} or { loadAssets = true, loadImages = true, loadCompoSprites = true, releaseAssets = false, releaseImages = false, releaseCompoSprites = false }) do
+  hook(name, function(orig, list, ...) CBM.markLoaded(list, value); return orig(list, ...) end)
 end
 local collectGroups
 function collectGroups(t, out, depth)
@@ -769,7 +810,7 @@ function CBM.groupsIn(t) return collectGroups(t, {}, 0) end
 local function loadGroups(key, t)
   if not needs[key] then needs[key] = collectGroups(t or {}, {}, 0) end
   for id in pairs(needs[key]) do
-    if not loaded[id] then borrowed[#borrowed + 1] = id; guard("pictures", loadImages, { id }) end
+    if not loaded[id] then borrowed[#borrowed + 1] = id; guard("pictures", GAME.loadPictures or loadImages, { id }) end
   end
 end
 function CBM.loadPictures(def) loadGroups(def, blockTable.blocks[def]) end
@@ -778,7 +819,7 @@ hook("checkAndLoadTheme", function(orig, theme, ...)
   if #borrowed > 0 and borrowedFor ~= levelName then
     local list = {}
     for i, id in ipairs(borrowed) do list[i] = id end
-    guard("pictures", releaseImages, list)
+    guard("pictures", GAME.releasePictures or releaseImages, list)
   end
   borrowedFor = levelName
   local r = orig(theme, ...)
@@ -801,8 +842,8 @@ end)
 
 ---------------------------------------------------------------- creating objects while playing
 CBM.someBehaviour = {} -- eb and bb say whether the cheat menu gives enemies or blocks a behaviour
-local BASIC = { wood = true, glass = true, stone = true }
-function CBM.isBasicBlock(d) return d.group ~= "birds" and not d.levelGoal and BASIC[d.material] and (d.density or 0) > 0 end
+local BASIC = GAME.basic or { wood = true, glass = true, stone = true }
+function CBM.isBasicBlock(d) return d.group ~= "birds" and not d.levelGoal and BASIC[d[MATERIAL]] and (d.density or 0) > 0 end
 hook("createObject", function(orig, tbl, def, ...)
   CBM.loadPictures(def)
   local n = orig(tbl, def, ...)
@@ -816,6 +857,56 @@ hook("createObject", function(orig, tbl, def, ...)
   end
   return n
 end)
+-- The engine takes seconds for each picture when something loose sits deep inside something fixed or appears in a portal,
+-- where it divides by its speed. What mods put there goes up until it is free.
+local function halves(o)
+  local b, s = blockTable.blocks[o.definition], o.cbmSize or 1
+  if not b then return 0, 0 end
+  -- Seasons says it itself, with -1 for what a shape doesn't have.
+  if GAME.id and (o.radius or 0) > 0 then return o.radius, o.radius elseif GAME.id and (o.width or 0) > 0 then return o.width / 2, o.height / 2 end
+  if type(b.radius) == "number" then return b.radius * s, b.radius * s end
+  local w, h = b.width, b.height
+  if type(w) == "number" and type(h) == "number" then return w / 2 * s, h / 2 * s end
+  if not b.sprite or b.sprite == "" then return 0, 0 end
+  if GAME.id then w, h = g.res.getSpriteBounds("", b.sprite) else w, h = res.getSpriteBounds(b.sprite) end
+  s = s * physicsScale * (o.density == 0 and 0.5 or 0.46)
+  return (w or 0) * s * (b.scaleX or b.scale or 1), (h or 0) * s * (b.scaleY or b.scale or 1)
+end
+CBM.halves = halves
+-- How far a ball goes from its middle, or nil if it isn't one.
+function CBM.radius(o) if (o.radius or 0) > 0 then return o.radius end end
+local function isFixed(o)
+  local b = blockTable.blocks[o.definition]
+  if not b or not o.x or (o.density or 0) ~= 0 or b.controllable then return false end
+  if GAME.isPortal and GAME.isPortal(o) then return true end
+  local m = blockTable.materials and blockTable.materials[b.material] or {}
+  return not (b.sensor or b.isSensor or o.isSensor or m.isSensor or b.cbmGhost or b.collision == false or m.collision == false)
+end
+local function isInside(f, o, x, y)
+  local w, h = halves(o)
+  local r = GAME.isPortal and GAME.isPortal(f) and math.max(w, h) + 0.1 * U or math.min(w, h) * 0.5
+  w, h = halves(f)
+  local dx, dy, c, s = x - f.x, y - f.y, math.cos(f.angle or 0), math.sin(f.angle or 0)
+  return math.abs(dx * c + dy * s) < w + r and math.abs(dy * c - dx * s) < h + r
+end
+local function lift(o, x, y)
+  local top = y
+  for _ = 1, 100 do
+    local hit
+    for _, f in pairs(objects.world) do if f ~= o and isFixed(f) and isInside(f, o, x, top) then hit = true; break end end
+    if not hit then break end
+    top = top - 0.2 * U
+  end
+  if top ~= y then setPosition(o.name, x, top); o.x, o.y = x, top end
+end
+function CBM.clear(o, x, y)
+  x, y = x or o.x, y or o.y
+  if not x or not y then return end
+  if (o.density or 0) > 0 then return lift(o, x, y) end
+  if not isFixed(o) then return end
+  o.x, o.y = x, y
+  for _, l in pairs(objects.world) do if l.x and (l.density or 0) > 0 and isInside(o, l, l.x, l.y) then lift(l, l.x, l.y) end end
+end
 -- CBM.spawn("enemy:slime", x, y, { vx = 1, vy = -2, angle = 0, life = 5 })
 function CBM.spawn(id, x, y, o)
   local def = CBM.resolve(id)
@@ -825,9 +916,14 @@ function CBM.spawn(id, x, y, o)
   local obj = n and objects.world[n]
   if not obj then return end
   local d = blockTable.blocks[def]
-  if o.angle then setRotation(n, o.angle) end
-  if d.controllable then obj.controllable = false; obj.damageDone = 0; obj.cbmCopy = true end
+  if o.angle then setRotation(n, o.angle); obj.angle = o.angle end
+  CBM.clear(obj)
+  if d.controllable then
+    obj.cbmCopy = true
+    if GAME.asCopy then GAME.asCopy(obj) else obj.controllable = false; obj.damageDone = 0 end
+  end
   if d.levelGoal then obj.levelGoal = true; levelGoals[n] = obj; timeWithoutLevelGoals = 0 end
+  if GAME.asNew then GAME.asNew(obj, d) end
   pcall(startAnimations, n)
   pcall(setSleeping, n, false)
   if o.vx or o.vy then setVelocity(n, o.vx or 0, o.vy or 0); obj.xVel, obj.yVel = o.vx or 0, o.vy or 0 end
@@ -846,12 +942,12 @@ local function swapLoadedLevel()
   if not loadedObjects or not loadedObjects.world then return end
   if type(F.force_theme) == "string" and blockTable.themes[F.force_theme] then loadedObjects.theme = F.force_theme end
   local birdPool = visibleBirdPool()
-  local enemyPool = { "LEVELGOAL_PIG_BATTLEDROID", "LEVELGOAL_PIG_TUSKENRAIDER", "LEVELGOAL_PIG_ZAMWESELL", "LEVELGOAL_PIG_GUNRAY", "LEVELGOAL_PIG_SEBULBA_NORMAL" }
+  local enemyPool = copy(GAME.enemyPool) or { "LEVELGOAL_PIG_BATTLEDROID", "LEVELGOAL_PIG_TUSKENRAIDER", "LEVELGOAL_PIG_ZAMWESELL", "LEVELGOAL_PIG_GUNRAY", "LEVELGOAL_PIG_SEBULBA_NORMAL" }
   for id in pairs(CBM.enemies) do enemyPool[#enemyPool + 1] = PREFIX.enemy .. id end
   for _, o in pairs(loadedObjects.world) do
     local d = o.definition and blockTable.blocks[o.definition]
     if d and isBird[o.definition] and on("random_birds") then o.definition = CBM.pick(birdPool)
-    elseif d and d.type == "circle" and isEnemy[o.definition] and on("random_enemies") and string.find(o.definition, "^LEVELGOAL_") then o.definition = CBM.pick(enemyPool) end
+    elseif d and d.type == "circle" and isEnemy[o.definition] and on("random_enemies") and (GAME.enemyPool or string.find(o.definition, "^LEVELGOAL_")) then o.definition = CBM.pick(enemyPool) end
   end
 end
 -- filterLoadedLevel runs after the level file is read and before any object is created.
@@ -886,13 +982,13 @@ local function spawnExtras()
       if s and s.enabled ~= false and math.random() <= (s.chance or 1) then
         for _ = 1, (s.count or 1) do
           local a = CBM.pick(goals)
-          spawn(PREFIX.enemy .. id, a.x + CBM.random(-0.5, 0.5), a.y - CBM.random(0.35, 0.6))
+          spawn(PREFIX.enemy .. id, a.x + CBM.random(-0.5, 0.5) * U, a.y - CBM.random(0.35, 0.6) * U)
         end
       end
     end
   end
   for i = 1, math.floor(num("enemy_copies", 0)) do
-    for _, a in ipairs(goals) do spawn(a.definition, a.x + CBM.random(-0.2, 0.2), a.y - 0.4 * i) end
+    for _, a in ipairs(goals) do spawn(a.definition, a.x + CBM.random(-0.2, 0.2) * U, a.y - 0.4 * U * i) end
   end
   if #CBM.enemiesAlive() > before then landSafely() end
 end
@@ -929,7 +1025,7 @@ local function watchEnemies()
   for n, o in pairs(state.known) do
     if not goals[n] and not o.cbmQuiet then
       emit("enemyDestroyed", o)
-      if on("explosive_enemies") and o.x then CBM.explode(o.x, o.y, num("explosion_power", 1), 1.2 * num("explosion_radius", 1)) end
+      if on("explosive_enemies") and o.x then CBM.explode(o.x, o.y, num("explosion_power", 1), 1.2 * U * num("explosion_radius", 1)) end
     end
   end
   state.known = goals
@@ -942,24 +1038,26 @@ hook("calculateImpulseVectorForBird", function(orig, x, y, bird)
   local d = bird and bird.definition and blockTable.blocks[bird.definition]
   if d and d.cbmPower then m = m * d.cbmPower end
   -- The engine caps speed, so power beyond the cap turns into a flatter, longer flight instead.
-  state.boost = math.max(1, m * math.min(1, math.sqrt(x * x + y * y)) * 0.84)
+  state.boost = math.max(1, m * math.min(1, math.sqrt(x * x + y * y)) * (GAME.full and GAME.full / GAME.fastest or 0.84))
   if v and m ~= 1 then v.x = v.x * m; v.y = v.y * m end
   if v and CBM.aimFix then v = guard("aim", CBM.aimFix, v, x, y, bird) or v end
   return v
 end)
-hook("addScore", function(orig, s, ...) return orig(math.floor((s or 0) * num("score_multiplier", 1)), ...) end)
+if not GAME.ownScore then hook("addScore", function(orig, s, ...) return orig(math.floor((s or 0) * num("score_multiplier", 1)), ...) end) end
 
 function CBM.addBird(id)
   local def = CBM.resolve(id)
   if not def then return end
   local last = 0
   for _, v in pairs(birds) do if v.startNumber and v.startNumber > last then last = v.startNumber end end
-  local n = createObject(blockTable, def, nil, levelStartPosition.x - 0.35, levelStartPosition.y + 0.3)
+  local n = createObject(blockTable, def, nil, levelStartPosition.x - 0.35 * U, levelStartPosition.y + 0.3 * U)
   local o = n and objects.world[n]
   if not o then return end
+  if GAME.id then last = math.max(last, currentBirdIndex or 0) end
   o.startNumber = last + 1
   o.controlRadius = 5.5 * slingshotScale; o.damageDone = 0; o.controllable = true
   birds[n] = o
+  if GAME.asBird then GAME.asBird(o); GAME.moreBirds() end
   pcall(startAnimations, n)
   return o
 end
@@ -970,7 +1068,7 @@ function CBM.fan(bird, count, spread, life)
   for i = 1, count do
     local side = i % 2 == 0 and 1 or -1
     local a = math.ceil(i / 2) * (spread or 0.12) * side
-    spawn(bird.definition, bird.x, bird.y + math.ceil(i / 2) * 0.22 * side,
+    spawn(bird.definition, bird.x, bird.y + math.ceil(i / 2) * 0.22 * U * side,
       { vx = vx * math.cos(a) - vy * math.sin(a), vy = vx * math.sin(a) + vy * math.cos(a), life = life or 7 })
   end
 end
@@ -1033,9 +1131,9 @@ CBM.on("birdHit", function(bird, other)
     CBM.setTimeScale("impact", num("slowmo_amount", 0.25))
     CBM.after(0.12, function() CBM.setTimeScale("impact", nil) end)
   end
-  if first and on("explosive_birds") then CBM.explode(bird.x, bird.y, num("explosion_power", 1), 1.3 * num("explosion_radius", 1)) end
+  if first and on("explosive_birds") then CBM.explode(bird.x, bird.y, num("explosion_power", 1), 1.3 * U * num("explosion_radius", 1)) end
   local boom = trait(bird.definition, "explode")
-  if first and type(boom) == "number" and boom > 0 then CBM.explode(bird.x, bird.y, boom * num("explosion_power", 1), 1.3 * num("explosion_radius", 1)) end
+  if first and type(boom) == "number" and boom > 0 then CBM.explode(bird.x, bird.y, boom * num("explosion_power", 1), 1.3 * U * num("explosion_radius", 1)) end
 end)
 
 -- Not every contact raises a collision event for copies, so flight ends for them when they slow down.
@@ -1046,7 +1144,7 @@ local function steer(dt)
   local hit = b.hasCollided or b.collision
   if on("endless_ability") then birdSpecialtyAvailable = true end
   if on("fly_mode") then
-    local sp, x, y = num("fly_speed", 4), 0, 0
+    local sp, x, y = num("fly_speed", 4) * U, 0, 0
     if keyHold.LEFT or keyHold.A then x = -sp end
     if keyHold.RIGHT or keyHold.D then x = sp end
     if keyHold.UP or keyHold.W then y = -sp end
@@ -1061,7 +1159,7 @@ local function steer(dt)
   local trail = F.bird_trail ~= "none" and F.bird_trail or trait(def, "trail")
   if trail and every("trail", 0.05, dt) then CBM.particles(trail, b.x, b.y, 1) end
   if num("bird_spin", 0) ~= 0 then pcall(setAngularVelocity, b.name, num("bird_spin", 0)) end
-  if on("bomb_trail") and every("bomb_trail", 0.18, dt) then CBM.explode(b.x, b.y, 0.35, 0.6, true) end
+  if on("bomb_trail") and every("bomb_trail", 0.18, dt) then CBM.explode(b.x, b.y, 0.35, 0.6 * U, true) end
   local h = math.max(num("homing", 0), trait(def, "homing") or 0)
   if h > 0 then
     local t = CBM.nearestEnemy(b.x, b.y)
@@ -1070,7 +1168,7 @@ local function steer(dt)
       local s = math.sqrt(vx * vx + vy * vy)
       local dx, dy = t.x - b.x, t.y - b.y
       local l = math.sqrt(dx * dx + dy * dy)
-      if s > 0.5 and l > 0.01 then
+      if s > 0.5 * U and l > 0.01 * U then
         local k = math.min(1, h * dt * 4)
         CBM.setVelocity(b, vx + (dx / l * s - vx) * k, vy + (dy / l * s - vy) * k)
       end
@@ -1084,6 +1182,7 @@ function CBM.playLevel(id)
   for i, l in ipairs(CBM.levels) do if l.id == id or i == id then idx = i end end
   if not idx then CBM.log("ERROR no level called " .. tostring(id)); return end
   local l = CBM.levels[idx]
+  if GAME.playLevel then CBM.log("loading level " .. l.name); return GAME.playLevel(l, idx) end
   if objects then objects.previousLevel = nil end
   SettingsWrapper:setIsDarkSide(l.side == "dark")
   setCurrentFolder("cbm")
@@ -1115,6 +1214,7 @@ local chapterOnly = { unlockedAsDefault = 1, comicRequiredBeforeLevel = 1, isAlt
 -- Lists the mod levels as one more level pack. The game rebuilds its lists whenever a level loads
 -- (initializeEventSystem), so this runs again after that; it does nothing while the entries are there.
 local function registerLevels()
+  if GAME.registerLevels then return GAME.registerLevels() end
   if #levelNames == 0 or not actions or not actions.myLevels or not actions.myLevelsMetadata or not actions.myEpisodesMetadata then return end
   if not actions.myLevels.cbm or not actions.myEpisodesMetadata.cbm or not actions.myLevelsMetadata[levelNames[1]] then
     actions.myLevels.cbm = levelNames
@@ -1144,6 +1244,7 @@ function CBM.updateLevel(l)
   end
   if starTable then starTable[levelNames[1]] = nil end
   if actions and actions.myLevels then actions.myLevels.cbm = nil end
+  if GAME.id and g_episodes then g_episodes.cbm = nil end
   guard("levels", registerLevels)
 end
 -- After a win the game offers to switch sides once per chapter; mod levels have no other side.
@@ -1165,8 +1266,8 @@ local A = CBM.actions
 A.win = function() CBM.eachEnemy(function(o) o.cbmShield = nil; destroyObject(o.name) end) end
 A.restart = function() setLevelLoadingAfterRestartFromGame() end
 A.coins = function() SettingsWrapper:addAmount("credits", 10000); CBM.log("added 10,000 coins") end
-A.boom_all = function() CBM.eachEnemy(function(o) CBM.explode(o.x, o.y, 1.2, 1.3) end) end
-A.shake = function() CBM.shake(2, 0.6); loose(function(o) push(o, CBM.random(-1.4, 1.4), -CBM.random(0.6, 1.8)) end) end
+A.boom_all = function() CBM.eachEnemy(function(o) CBM.explode(o.x, o.y, 1.2, 1.3 * U) end) end
+A.shake = function() CBM.shake(2, 0.6); loose(function(o) push(o, CBM.random(-1.4, 1.4) * U, -CBM.random(0.6, 1.8) * U) end) end
 A.clear_blocks = function()
   loose(function(o)
     local d = blockTable.blocks[o.definition]
@@ -1178,10 +1279,10 @@ A.bird_refill = function()
   local b = currentBirdName and objects.world[currentBirdName] or flyingBird
   if b then CBM.addBird(b.definition) end
 end
-A.tnt_drop = function() CBM.eachEnemy(function(o) spawn("BLOCK_TNT_3X3", o.x, o.y - 1.5) end) end
-A.clone_enemies = function() CBM.eachEnemy(function(o) spawn(o.definition, o.x + 0.1, o.y - 0.5) end) end
+A.tnt_drop = function() CBM.eachEnemy(function(o) spawn("BLOCK_TNT_3X3", o.x, o.y - 1.5 * U) end) end
+A.clone_enemies = function() CBM.eachEnemy(function(o) spawn(o.definition, o.x + 0.1 * U, o.y - 0.5 * U) end) end
 A.freeze_all = function() loose(function(o) setVelocity(o.name, 0, 0); setAngularVelocity(o.name, 0) end) end
-A.launch_all = function() loose(function(o) push(o, CBM.random(-1, 1), -4) end) end
+A.launch_all = function() loose(function(o) push(o, CBM.random(-1, 1) * U, -4 * U) end) end
 A.ice_all = function() loose(function(o) if not o.levelGoal then pcall(actions.freezeObject, o.name) end end) end
 
 function CBM.set(id, v)
@@ -1227,15 +1328,15 @@ end
 
 ---------------------------------------------------------------- mouse and keyboard tools, chaos
 local function toward(x, y, strength, dt)
-  CBM.near(x, y, 4, function(o, d, dx, dy) if d > 0.05 then push(o, -dx * strength * dt, -dy * strength * dt) end end)
+  CBM.near(x, y, 4 * U, function(o, d, dx, dy) if d > 0.05 * U then push(o, -dx * strength * U * dt, -dy * strength * U * dt) end end)
 end
 local function randomGoal() local l = CBM.enemiesAlive(); if #l > 0 then return CBM.pick(l) end end
 local function mouseTools(dt)
   local x, y = CBM.cursorWorld()
-  if on("click_explode") and keyPressed.RBUTTON then CBM.explode(x, y, num("explosion_power", 1), 1.2 * num("explosion_radius", 1)) end
+  if on("click_explode") and keyPressed.RBUTTON then CBM.explode(x, y, num("explosion_power", 1), 1.2 * U * num("explosion_radius", 1)) end
   if on("click_spawn") and keyPressed.MBUTTON then spawn(F.spawn_object or "BLOCK_TNT_3X3", x, y) end
   if on("delete_key") and keyPressed.X then local o = CBM.objectAt(x, y); if o then destroyObject(o.name) end end
-  if on("clone_key") and keyPressed.C then local o = CBM.objectAt(x, y); if o then spawn(o.definition, x + 0.25, y - 0.25) end end
+  if on("clone_key") and keyPressed.C then local o = CBM.objectAt(x, y); if o then spawn(o.definition, x + 0.25 * U, y - 0.25 * U) end end
   if on("pull_key") and keyHold.B then toward(x, y, 9, dt) end
   if on("push_key") and keyHold.V then toward(x, y, -9, dt) end
   if on("brake_key") and keyPressed.Z then A.freeze_all() end
@@ -1254,21 +1355,21 @@ local function mouseTools(dt)
   if on("freeze_key") and keyPressed.T then CBM.setTimeScale("freeze", not CBM.timeScales.freeze and 0.0001 or nil) end
 end
 local function chaos(dt)
-  if on("random_gravity") and every("random_gravity", 6, dt) then rawGravity(baseWX + CBM.random(-1, 1), baseWY * CBM.random(-0.5, 1.5)) end
-  if on("tnt_rain") and every("tnt_rain", 1.6, dt) then local a = randomGoal(); if a then spawn("BLOCK_TNT_3X3", a.x + CBM.random(-1.5, 1.5), a.y - 4) end end
-  if on("rock_rain") and every("rock_rain", 1.1, dt) then local a = randomGoal(); if a then spawn("BLOCK_ROCK_ROUND_4X4_1", a.x + CBM.random(-2, 2), a.y - 4, { life = 12 }) end end
-  if on("enemy_rain") and every("enemy_rain", 5, dt) then local a = randomGoal(); if a then spawn(a.definition, a.x + CBM.random(-1.5, 1.5), a.y - 3) end end
-  if on("earthquake") and every("earthquake", 4, dt) then CBM.shake(1.5, 0.5); loose(function(o) push(o, CBM.random(-1.2, 1.2), -0.9) end) end
+  if on("random_gravity") and every("random_gravity", 6, dt) then rawGravity(baseWX + CBM.random(-1, 1) * WIND, baseWY * CBM.random(-0.5, 1.5)) end
+  if on("tnt_rain") and every("tnt_rain", 1.6, dt) then local a = randomGoal(); if a then spawn("BLOCK_TNT_3X3", a.x + CBM.random(-1.5, 1.5) * U, a.y - 4 * U) end end
+  if on("rock_rain") and every("rock_rain", 1.1, dt) then local a = randomGoal(); if a then spawn("BLOCK_ROCK_ROUND_4X4_1", a.x + CBM.random(-2, 2) * U, a.y - 4 * U, { life = 12 }) end end
+  if on("enemy_rain") and every("enemy_rain", 5, dt) then local a = randomGoal(); if a then spawn(a.definition, a.x + CBM.random(-1.5, 1.5) * U, a.y - 3 * U) end end
+  if on("earthquake") and every("earthquake", 4, dt) then CBM.shake(1.5, 0.5); loose(function(o) push(o, CBM.random(-1.2, 1.2) * U, -0.9 * U) end) end
   if on("tornado") then
-    state.tornado = (state.tornado or 3) + dt * 0.7
-    if state.tornado > 9 then state.tornado = 2 end
-    loose(function(o) local dx = state.tornado - o.x; if math.abs(dx) < 1 then push(o, dx * 5 * dt, -5.5 * dt) end end)
+    state.tornado = (state.tornado or 3 * U) + dt * 0.7 * U
+    if state.tornado > 9 * U then state.tornado = 2 * U end
+    loose(function(o) local dx = state.tornado - o.x; if math.abs(dx) < U then push(o, dx * 5 * dt, -5.5 * U * dt) end end)
   end
-  if on("enemy_hop") and every("enemy_hop", 2.5, dt) then CBM.eachEnemy(function(o) push(o, CBM.random(-0.8, 0.8), -2.4) end) end
-  if on("enemy_float") then CBM.eachEnemy(function(o) push(o, 0, -(CBM.gravity() + 0.15) * dt) end) end
+  if on("enemy_hop") and every("enemy_hop", 2.5, dt) then CBM.eachEnemy(function(o) push(o, CBM.random(-0.8, 0.8) * U, -2.4 * U) end) end
+  if on("enemy_float") then CBM.eachEnemy(function(o) push(o, 0, -(CBM.gravity() + 0.15 * U) * dt) end) end
   local b = flyingBird
   if on("bird_magnet") and alive(b) and b.x then
-    CBM.near(b.x, b.y, 1.2, function(o, d, dx, dy) if d > 0.05 then push(o, -dx * 14 * dt, -dy * 14 * dt) end end)
+    CBM.near(b.x, b.y, 1.2 * U, function(o, d, dx, dy) if d > 0.05 * U then push(o, -dx * 14 * U * dt, -dy * 14 * U * dt) end end)
   end
 end
 hook("addCameraShake", function(orig, mode, speed, distortion, time)
@@ -1277,19 +1378,22 @@ hook("addCameraShake", function(orig, mode, speed, distortion, time)
 end)
 hook("putParticles", function(orig, p, ...)
   if type(p) == "table" then CBM.loadParticlePictures(p.particles) end
-  local k = num("particle_amount", 1)
+  local k = GAME.ownParticles and 1 or num("particle_amount", 1)
   if k ~= 1 and type(p) == "table" then
     p.amount = math.floor((p.amount or (particleTable.particles[p.particles] or {}).amount or 1) * k + 0.5)
     if p.amount < 1 then return end
   end
   return orig(p, ...)
 end)
+-- For everything that breaks.
+function CBM.broke(o)
+  if not o.x or (o.density or 0) <= 0 or o.levelGoal or o.controllable then return end
+  if (o.strength or 0) <= 0 or not o.cbmBroken then o.cbmBroken = true; CBM.later(emit, "broken", { definition = o.definition, x = o.x, y = o.y, angle = o.angle, name = o.name }) end
+  if on("popping_blocks") and math.random() < 0.5 then CBM.explode(o.x, o.y, 0.4, 0.6 * U, true) end
+end
 hook("destroyObject", function(orig, n, quiet, ...)
   local o = n and objects.world[n]
-  if o and not quiet and o.x and (o.density or 0) > 0 and not o.levelGoal and not o.controllable then
-    if (o.strength or 0) <= 0 or not o.cbmBroken then o.cbmBroken = true; CBM.later(emit, "broken", { definition = o.definition, x = o.x, y = o.y, angle = o.angle, name = o.name }) end
-    if on("popping_blocks") and math.random() < 0.5 then CBM.explode(o.x, o.y, 0.4, 0.6, true) end
-  end
+  if o and not quiet and not GAME.ownBroken then CBM.broke(o) end
   return orig(n, quiet, ...)
 end)
 

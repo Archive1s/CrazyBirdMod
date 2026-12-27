@@ -38,6 +38,7 @@ static class LevelCommands
               --shots "35 60"        also draws how birds fly at these angles, up to the first thing they hit
               --size 1280x720        how large the picture is
               --view "3 9 0 4"       only shows x from 3 to 9 and heights from 0 to 4
+              --view start           shows what the player sees first
               --grid                 adds lines and numbers, to see where things are
               --pieces               only the pieces, without the scenery
             """),
@@ -65,15 +66,17 @@ static class LevelCommands
             // The text next to it is still right when the level wasn't changed by hand since.
             var source = Path.ChangeExtension(f, ".txt"); if (Fresh(f)) { c.TextSource = File.ReadAllText(source); var t = LevelText.Read(c.TextSource, Finder(owner), p); if (t.Problems.Count == 0 && t.Level.Objects.Count == c.Level.Objects.Count) { c.Text = t; c.Level = t.Level; } } return c;
         }
-        if (Original(name) is { } id) return new Chosen { Level = Originals.Read(Game, id), Label = Path.GetFileName(id), Painter = Painter(self), Mod = self };
+        if (Original(name) is { } id) return new Chosen { Level = Originals.Read(GameDir, id), Label = Path.GetFileName(id), Painter = Painter(self), Mod = self };
         if (at > 0) throw new ModException($"There is no file {name} here, and no mod called {name[..at]}.{(Mods.Count > 0 ? " Your mods: " + string.Join(", ", Mods.Select(m => m.Id)) + "." : "")}"); throw new ModException($"There is no level or file called {name}. Write <mod>/<level>, the name of a text file, or one of the game's levels.");
     }
     static string Original(string name)
     {
         var all = Originals.All.ToList(); var m = System.Text.RegularExpressions.Regex.Match(name, @"^([1-4b])\s*([ld])\s*[- ]\s*(\d+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         if (m.Success) { var key = $"chapter_{(m.Groups[1].Value.ToLowerInvariant() == "b" ? "bonus" : m.Groups[1].Value)}_{(m.Groups[2].Value.ToLowerInvariant() == "l" ? "light" : "dark")}/"; return all.Where(l => l.Id.StartsWith(key)).ElementAtOrDefault(int.Parse(m.Groups[3].Value) - 1).Id; }
-        return all.FirstOrDefault(l => Path.GetFileName(l.Id).Equals(Path.GetFileName(name), StringComparison.OrdinalIgnoreCase)).Id;
+        return all.FirstOrDefault(l => Path.GetFileName(l.Id).Equals(Path.GetFileName(name), StringComparison.OrdinalIgnoreCase)).Id ?? all.FirstOrDefault(l => l.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || $"{l.Chapter} {l.Name}".Equals(name, StringComparison.OrdinalIgnoreCase) || Short(l.Chapter, l.Name).Equals(name, StringComparison.OrdinalIgnoreCase)).Id;
     }
+    /// <summary>Halloween 1-3 instead of Halloween Level 1-3.</summary>
+    public static string Short(string chapter, string name) => $"{chapter} {(name.StartsWith("Level ") ? name[6..] : name)}";
     const string MadeFrom = "madeFromText";
     /// <summary>True when the level is still exactly what its text made of it.</summary>
     static bool Fresh(string file) { var source = Path.ChangeExtension(file, ".txt"); return File.Exists(source) && Json.ReadObject(file).Text(MadeFrom) == Seal(file); }
@@ -140,7 +143,7 @@ static class LevelCommands
 
     static int Surprise(Args a)
     {
-        int seed = a["seed"] != null ? (int)a.Number("seed", 0) : Random.Shared.Next(1, 100000); var side = a["side"] ?? (seed % 2 == 0 ? "light" : "dark"); if (side is not ("light" or "dark")) throw new UsageException("--side is light or dark.");
+        int seed = a["seed"] != null ? (int)a.Number("seed", 0) : Random.Shared.Next(1, 100000); var side = a["side"] ?? (seed % 2 == 0 || !Game.Now.Sides ? "light" : "dark"); if (side is not ("light" or "dark")) throw new UsageException("--side is light or dark.");
         var l = new Architect(new Random(seed)).Level(a["name"] ?? $"Surprise {seed}", side); var text = $"# Made up by CrazyBirdMod with --seed {seed}\n" + LevelText.Write(l, Finder(null), Painter(null)); var f = a.Maybe(); a.Done();
         if (f != null) { File.WriteAllText(f, text); Out.WriteLine($"Written to {Path.GetFullPath(f)}"); } else Out.Write(text); return 0;
     }
@@ -165,7 +168,8 @@ static class LevelCommands
     {
         var c = Open(a.Next("the level"), a["mod"]); var file = a.Next("the picture file"); a.Done(); int w = 1280, h = 720; Rect? view = null;
         if (a["size"] is { } s) { var p = s.ToLowerInvariant().Split('x'); if (p.Length != 2 || !int.TryParse(p[0], out w) || !int.TryParse(p[1], out h) || w is < 64 or > 8000 || h is < 64 or > 8000) throw new UsageException("Write the size like 1280x720."); }
-        if (a["view"] is { } v)
+        if (a["view"] == "start") view = c.Painter.StartView(c.Level);
+        else if (a["view"] is { } v)
         {
             var n = v.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(x => double.TryParse(x, out var d) ? d : double.NaN).ToArray(); if (n.Length != 4 || n.Any(double.IsNaN) || n[1] <= n[0] || n[3] <= n[2]) throw new UsageException("Write the view as x from, x to, height from, height to: --view \"3 9 0 4\"."); view = new Rect(n[0], -n[3], n[1] - n[0], n[3] - n[2]);
         }

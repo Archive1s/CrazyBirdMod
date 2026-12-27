@@ -14,7 +14,7 @@ public sealed class ModsPage : ContentControl
     readonly ListBox list = new() { Margin = new Thickness(-10, 0, 0, 0), AllowDrop = true };
     readonly ContentControl details = new() { Focusable = false }, body = new() { Focusable = false };
     readonly Border notice = new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 12) }.Use(Border.BackgroundProperty, "AccentSoft");
-    readonly TextBox search; readonly Grid full; readonly UIElement empty;
+    readonly TextBox search; readonly Grid full; readonly UIElement empty; readonly TextBlock others;
     Point pressed; bool filling;
 
     public ModsPage()
@@ -25,7 +25,8 @@ public sealed class ModsPage : ContentControl
         full = Ui.Cols("* 300", list, new Border { Margin = new Thickness(24, 0, 0, 0), Child = Ui.Scroll(details) });
         var pick = Ui.V(10, Ui.Text("No mods yet", 19, bold: true), Ui.Text("Drop a .cbm or .zip file anywhere in this window, or make your own.", soft: true), Ui.H(8, Ui.Button("Add mod", Add, "Primary", "\uE8E5"), Ui.Button("New mod", NewMod, null, "\uE710")).Pad(0, 8));
         pick.VerticalAlignment = VerticalAlignment.Center; pick.HorizontalAlignment = HorizontalAlignment.Center; empty = pick;
-        Content = Ui.Rows("auto auto *", head.Pad(0, 0, 0, 18), notice, body).Pad(32, 26, 24, 18);
+        others = Ui.Text("", 12.5, soft: true).Pad(0, 10);
+        Content = Ui.Rows("auto auto * auto", head.Pad(0, 0, 0, 18), notice, body, others).Pad(32, 26, 24, 18);
         list.SelectionChanged += (_, _) => { if (!filling) ShowDetails(); };
         list.PreviewMouseLeftButtonDown += (_, e) => pressed = e.GetPosition(list);
         list.PreviewMouseMove += (_, e) =>
@@ -98,6 +99,8 @@ public sealed class ModsPage : ContentControl
         if (keep != null) Select(keep); if (list.SelectedItem == null && list.Items.Count > 0) list.SelectedIndex = 0;
         filling = false;
         body.Content = State.Mods.Count == 0 ? empty : full;
+        var away = ModStore.Installed().Where(m => !m.Fits() && m.Games.Count > 0).ToList(); others.Visibility = away.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        others.Text = away.Count == 1 ? $"{away[0].Name} is for {away[0].GameNames}. It shows up when you change the game at the top left." : $"{away.Count} more mods are for {string.Join(" and ", away.SelectMany(m => m.Games).Distinct().Select(g => g.Short))}. They show up when you change the game at the top left.";
         var clashes = ModStore.Clashes(State.Enabled).ToList();
         notice.Visibility = clashes.Count > 0 ? Visibility.Visible : Visibility.Collapsed; notice.Child = Ui.Text(string.Join("\n", clashes));
         ShowDetails();
@@ -118,7 +121,7 @@ public sealed class ModsPage : ContentControl
         var p = Ui.V(0, Ui.H(14, Icon(m, 72), Ui.V(2, Ui.Text(m.Name, 18, bold: true), Ui.Text(string.Join("  ·  ", new[] { m.Author, "Version " + m.Version }.Where(s => !string.IsNullOrEmpty(s))), 12.5, soft: true))));
         ((FrameworkElement)((StackPanel)p.Children[0]).Children[1]).MaxWidth = 205; ((FrameworkElement)((StackPanel)p.Children[0]).Children[1]).VerticalAlignment = VerticalAlignment.Center;
         if (!string.IsNullOrEmpty(m.About)) p.Children.Add(Ui.Text(m.About).Pad(0, 16));
-        p.Children.Add(Ui.Text(m.Contents, 12.5, soft: true).Pad(0, 10));
+        p.Children.Add(Ui.Text(string.Join("\n", new[] { m.Contents, m.Games.Count > 0 ? "For " + m.GameNames : null }.Where(s => !string.IsNullOrEmpty(s))), 12.5, soft: true).Pad(0, 10));
         foreach (var x in m.Problems) p.Children.Add(Ui.Text(x, 12.5).Use(TextBlock.ForegroundProperty, "Bad").Pad(0, 8));
         var buttons = Ui.H(6, Ui.Button("Edit", () => Edit(m), null, "\uE70F"), Ui.Button("Compile", () => Compile(m), null, "\uE8B7"), Ui.IconButton("\uE838", "Open folder", () => Folder(m.Dir)), Ui.IconButton("\uE74D", "Delete", () => Delete(m)));
         p.Children.Add(buttons.Pad(0, 18));

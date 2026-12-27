@@ -21,6 +21,9 @@ public sealed class Mod
     public string Dir, Id, Name, Author, Version, About, IconFile;
     public JsonObject Info;
     public string[] Requires = [], Conflicts = [];
+    /// <summary>The games a mod says it works with. Mods from the time when there was only one game don't say anything.</summary>
+    public List<Game> Games = [Game.StarWars]; public bool Fits(Game g = null) => Games.Contains(g ?? Game.Now);
+    public string GameNames => string.Join(" and ", Games.Select(g => g.Short));
     public List<ModSetting> Settings = new();
     public List<string> Problems = new();
 
@@ -79,7 +82,8 @@ public sealed class Mod
                 var def = o["default"]?.DeepClone() ?? (type == "choice" ? choices[0] : type == "slider" ? o.Num("min", 0) : false);
                 m.Settings.Add(new ModSetting(id, o.Text("name", id), o.Text("about", ""), type, o.Num("min", 0), o.Num("max", 1), o.Num("step", 0.1), choices, def));
             }
-            if (m.Info.Text("game", "sw2") != "sw2") m.Problems.Add("Made for a different Angry Birds game.");
+            var games = Strings(m.Info["games"]); if (games.Length == 0 && m.Info.Text("game") is { Length: > 0 } single) games = [single];
+            if (games.Length > 0) { m.Games = games.Select(Game.Find).Where(g => g != null).Distinct().ToList(); if (m.Games.Count == 0) m.Problems.Add($"It is made for {string.Join(" and ", games)}, which this version of CrazyBirdMod doesn't know."); }
         }
         catch (Exception e) when (e is JsonException or IOException) { m.Info ??= new JsonObject(); m.Problems.Add("mod.json can't be read: " + e.Message); }
         var icon = Path.Combine(dir, "icon.png"); if (File.Exists(icon)) m.IconFile = icon;
@@ -98,13 +102,19 @@ public static class ModStore
     static readonly HashSet<string> Banned = new(StringComparer.OrdinalIgnoreCase) { ".exe", ".dll", ".bat", ".cmd", ".com", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".hta", ".msi", ".scr", ".lnk", ".url", ".reg", ".jar", ".cpl", ".sys", ".pif" };
     public static bool IsBanned(string file) => Banned.Contains(Path.GetExtension(file));
 
+    /// <summary>The installed mods that work with this game, in the player's order.</summary>
     public static List<Mod> LoadAll(Profile p)
     {
-        Directory.CreateDirectory(Profile.ModsDir);
-        var mods = Directory.EnumerateDirectories(Profile.ModsDir).Where(d => File.Exists(Path.Combine(d, "mod.json")) && !Path.GetFileName(d).StartsWith('.')).Select(Mod.Read).ToList();
+        var mods = Installed().Where(m => m.Fits() || m.Games.Count == 0).ToList();
         p.Order.RemoveAll(id => mods.All(m => m.Id != id));
         p.Order.AddRange(mods.Select(m => m.Id).Except(p.Order).Order(StringComparer.Ordinal).ToList());
         return mods.OrderBy(m => p.Order.IndexOf(m.Id)).ToList();
+    }
+
+    /// <summary>Every installed mod, whatever game it is for.</summary>
+    public static List<Mod> Installed()
+    {
+        Directory.CreateDirectory(Profile.ModsDir); return Directory.EnumerateDirectories(Profile.ModsDir).Where(d => File.Exists(Path.Combine(d, "mod.json")) && !Path.GetFileName(d).StartsWith('.')).Select(Mod.Read).ToList();
     }
 
     public static string Slug(string s)
@@ -123,7 +133,7 @@ public static class ModStore
     {
         var dir = FreeDir(Slug(name));
         Directory.CreateDirectory(dir);
-        Json.Write(Path.Combine(dir, "mod.json"), new JsonObject { ["name"] = name, ["author"] = author ?? "", ["version"] = "1.0", ["about"] = "", ["game"] = "sw2" });
+        Json.Write(Path.Combine(dir, "mod.json"), new JsonObject { ["name"] = name, ["author"] = author ?? "", ["version"] = "1.0", ["about"] = "", ["games"] = new JsonArray(Game.Now.Id) });
         return Mod.Read(dir);
     }
 
@@ -146,7 +156,7 @@ public static class ModStore
                 root = Path.Combine(temp, ".wrapped");
                 Directory.CreateDirectory(Path.Combine(root, "files"));
                 Directory.Move(data, Path.Combine(root, "files", "data"));
-                Json.Write(Path.Combine(root, "mod.json"), new JsonObject { ["name"] = name, ["version"] = "1.0", ["about"] = "Replacement game files.", ["game"] = "sw2" });
+                Json.Write(Path.Combine(root, "mod.json"), new JsonObject { ["name"] = name, ["version"] = "1.0", ["about"] = "Replacement game files.", ["games"] = new JsonArray(Game.Now.Id) });
             }
             var incoming = Mod.Read(root);
             if (incoming.Problems.Count > 0) throw new ModException($"{incoming.Name} can't be added. {incoming.Problems[0]}");

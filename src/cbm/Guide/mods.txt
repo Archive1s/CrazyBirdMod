@@ -11,12 +11,12 @@ ADDING THINGS
   "cbm add" makes something new, or changes it when it is already there. Everything starts as a copy of a base, and every
   key=value changes one thing. "cbm help add" lists all of them.
 
-  cbm add bird night_pack "Night Owl" base="Luke pilot" power=homing size=1.2 weight=2 trail=stars picture=owl.png cutout=yes
-  cbm add enemy night_pack "Shield Droid" base="battle droid" toughness=3 does="shield hits=3" does="shooter every=3"
+  cbm add bird night_pack "Night Owl" base="[[Luke pilot||Chuck]]" power=homing size=1.2 weight=2 trail=stars picture=owl.png cutout=yes
+  cbm add enemy night_pack "Shield Droid" base="[[battle droid||helmet pig]]" toughness=3 does="shield hits=3" does="shooter every=3"
   cbm add block night_pack "Bouncy Plank" base="wood 1x10" does="trampoline strength=1.5" recolour="120"
-  cbm add scenery night_pack "Red Night" base=tatooine sky=#401020 layer="moon.png distance=0.9 scale=1.4 x=200 y=-150"
+  cbm add scenery night_pack "Red Night" base=[[tatooine||halloween]] sky=#401020 layer="moon.png distance=0.9 scale=1.4 x=200 y=-150"
   cbm add sound night_pack hoot.mp3 hoot                              then: cbm add bird night_pack "Night Owl" sound.launch=hoot
-  cbm add picture night_pack droid.png --replace TARGET_BATTLEDROID   shows another picture instead of one of the game's
+  cbm add picture night_pack droid.png --replace [[TARGET_BATTLEDROID||PIGLETTE_MEDIUM_01]]   shows another picture instead of one of the game's
   cbm add text night_pack "Level cleared!" "Well done!"               says something else instead of a text of the game
   cbm add script night_pack rules.lua                                 cbm guide scripts
   cbm add setting night_pack speed about="How fast it goes"           a switch or slider for players
@@ -33,8 +33,14 @@ SHARING: THE MOD COMPILER
   Who gets the file drops it into the window of CrazyBirdMod, or runs cbm import. Nothing has to be unpacked. The file is
   checked again there, so one that was damaged on the way is refused.
 
+FOR WHICH GAME
+  A new mod is made for the game that is chosen (cbm game). mod.json lists them under "games". Birds, enemies, blocks and
+  levels are copies of things one game has, so such a mod works with that game only. A mod of scripts can work with all:
+  cbm edit night_pack games="sw2 seasons"                             say so only after trying it in each of them
+  In scripts CBM.game is "sw2" or "seasons". Speeds and lengths are CBM.U times larger in Seasons: CBM.setVelocity(o, 5 * CBM.U, 0)
+
 USING THEM IN LEVELS
-  In the mod's own levels the names simply work:  birds: Night Owl x2, Yoda      shield droid at 5      scenery: Red Night
+  In the mod's own levels the names simply work:  birds: Night Owl x2, [[Yoda||Bomb]]      shield droid at 5      scenery: Red Night
   Before you put the level in, name the mod:      cbm check level.txt --mod night_pack
 
 PICTURES

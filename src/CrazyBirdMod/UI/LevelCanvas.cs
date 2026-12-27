@@ -87,8 +87,8 @@ public sealed class LevelCanvas : FrameworkElement
     void DrawScene()
     {
         frame = painter.View(Level); double tide = Painter.Tide(Level);
-        using (var dc = back.RenderOpen()) Painter.DrawBack(dc, scene, frame, 0, tide, Wide);
-        using (var dc = front.RenderOpen()) if (showFront) Painter.DrawFront(dc, scene, frame, 0, tide, Wide);
+        using (var dc = back.RenderOpen()) Painter.DrawBack(dc, scene, frame, 0, tide, Wide, (1, 0));
+        using (var dc = front.RenderOpen()) if (showFront) Painter.DrawFront(dc, scene, frame, 0, tide, Wide, (1, 0));
     }
     public bool Front { get => showFront; set { showFront = value; DrawScene(); } }
     /// <summary>The part of the level the game's camera shows.</summary>
@@ -137,7 +137,8 @@ public sealed class LevelCanvas : FrameworkElement
         }
         if (edge != null) { if (edge.Region || hit.Count == 0) hit.Insert(0, edge); } return hit;
     }
-    bool OnSling(Point p) => new Rect(Level.SlingX - .17, Level.SlingY - .52, .34, .54).Contains(p);
+    Rect SlingBox => Game.Now.Sides ? new Rect(Level.SlingX - .17, Level.SlingY - .52, .34, .54) : new Rect(Level.SlingX - .2, Level.SlingY - 1.02, .4, 1.04);
+    bool OnSling(Point p) => SlingBox.Contains(p);
     /// <summary>These and everything that is joined to them, near or far.</summary>
     public List<LevelObject> Joined(IEnumerable<LevelObject> from)
     {
@@ -386,7 +387,7 @@ public sealed class LevelCanvas : FrameworkElement
         if (hover != null && act == Act.None && !Selection.Contains(hover.O) && items.ContainsKey(hover.O)) Shape(dc, hover.Outline, Pen(Color.FromArgb(210, 255, 255, 255), 1.5));
         foreach (var o in Selection) if (items.TryGetValue(o, out var i)) { Shape(dc, i.Outline, dark); Shape(dc, i.Outline, line); }
         if (Selection.Count > 1) { var b = ToScreen(BoundsOf(Selection)); b.Inflate(5, 5); if (act != Act.Turn) dc.DrawRectangle(null, Pen(Fade(accent, 170), 1, 4, 3), b); }
-        if (SlingChosen) { var b = ToScreen(new Rect(Level.SlingX - .17, Level.SlingY - .52, .34, .54)); dc.DrawRectangle(null, dark, b); dc.DrawRectangle(null, line, b); }
+        if (SlingChosen) { var b = ToScreen(SlingBox); dc.DrawRectangle(null, dark, b); dc.DrawRectangle(null, line, b); }
         if (act is Act.None or Act.Press or Act.Turn or Act.Size or Act.Joint) DrawGrips(dc, accent, white);
         foreach (var (a, b) in guides) dc.DrawLine(Pen(Color.FromRgb(255, 60, 160), 1), ToScreen(a), ToScreen(b));
         if (act == Act.Box) { var b = ToScreen(box); dc.DrawRectangle(new SolidColorBrush(Fade(accent, 36)), Pen(accent, 1), b); }

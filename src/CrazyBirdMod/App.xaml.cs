@@ -12,6 +12,7 @@ namespace CrazyBirdMod;
 /// CrazyBirdMod.exe my.cbm              adds a mod, then opens the window
 /// CrazyBirdMod.exe --play [level]      builds and starts the game without a window
 /// CrazyBirdMod.exe --build             only builds the modded copy; problems end up in build.log
+/// --game seasons                       with any of these: works with this game (sw2, seasons) instead of the last one
 /// </summary>
 public partial class App : Application
 {
@@ -25,15 +26,27 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         if (e.Args.Contains("--build") || e.Args.Contains("--play")) { Shutdown(Quiet(e.Args)); return; }
 
+        // Changing the game starts the program again. The new one waits until the old one has saved everything and is gone.
+        if (After(e.Args, "--wait") is { } old && int.TryParse(old, out var id)) try { using var p = System.Diagnostics.Process.GetProcessById(id); if (p.ProcessName == "CrazyBirdMod") p.WaitForExit(8000); } catch (Exception x) when (x is ArgumentException or InvalidOperationException) { }
         only = new Mutex(true, "CrazyBirdMod.single", out var first);
         if (!first && Forward(e.Args)) { Shutdown(); return; }
         var warning = State.Start();
         Palette.Apply(State.Profile.Theme); Lettering.Apply(State.Profile.GamePath);
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, _) => Dispatcher.BeginInvoke(() => { if (State.Profile.Theme == "system") Palette.Apply("system"); });
-        var w = new MainWindow(); MainWindow = w; w.Show();
+        var w = new MainWindow(); MainWindow = w; Place(w, After(e.Args, "--at")); w.Show();
         if (first) Listen(w);
         if (warning != null) Dialogs.Message("Settings were reset", warning);
-        w.Import(e.Args.Where(a => !a.StartsWith("--")));
+        w.Import(Files(e.Args));
+    }
+    /// <summary>What follows an option such as --game.</summary>
+    static string After(string[] args, string option) { int at = Array.IndexOf(args, option); return at >= 0 && at + 1 < args.Length ? args[at + 1] : null; }
+    static IEnumerable<string> Files(string[] args) => args.Where((a, i) => !a.StartsWith("--") && (i == 0 || args[i - 1] is not ("--game" or "--wait" or "--at")));
+    static void Place(Window w, string at)
+    {
+        if (Environment.GetEnvironmentVariable("CBM_ASIDE") != null) { w.ShowActivated = w.ShowInTaskbar = false; at = "-4000,100,1160,760"; } // for tests: open, but out of sight
+        if (at == "max") { w.WindowState = WindowState.Maximized; return; }
+        var n = at?.Split(',').Select(x => double.TryParse(x, System.Globalization.CultureInfo.InvariantCulture, out var v) && Math.Abs(v) < 20000 ? v : double.NaN).ToArray(); if (n is not { Length: 4 } || n.Any(double.IsNaN)) return;
+        w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = n[0]; w.Top = n[1]; w.Width = Math.Max(n[2], w.MinWidth); w.Height = Math.Max(n[3], w.MinHeight);
     }
     protected override void OnExit(ExitEventArgs e) { if (State.Profile != null) State.Flush(); base.OnExit(e); }
 
@@ -75,7 +88,7 @@ public partial class App : Application
             {
                 using var s = new NamedPipeServerStream(Pipe, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly); s.WaitForConnection();
                 using var r = new StreamReader(s); var files = r.ReadToEnd().Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-                window.Dispatcher.BeginInvoke(() => { if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate(); window.Import(files); });
+                window.Dispatcher.BeginInvoke(() => { if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate(); if (Game.Find(After(files, "--game")) is { } g && g != Game.Now) State.Switch(g); else window.Import(Files(files)); });
             }
             catch (IOException) { Thread.Sleep(500); }
     }) { IsBackground = true, Name = "open files" }.Start();

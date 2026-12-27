@@ -102,7 +102,7 @@ public sealed partial class LevelEditor : Grid
         var saved = !Directory.Exists(Stamp.Folder) ? [] : Directory.EnumerateFiles(Stamp.Folder, "*.json").Order(StringComparer.CurrentCultureIgnoreCase).Select(f => { try { var s = Stamp.FromJson(Core.Json.ReadObject(f)); return new PickItem("saved:" + f, s.Name ?? Path.GetFileNameWithoutExtension(f), Group: "My buildings", Draw: () => painter.Sketch(s, 396, 222)); } catch (Exception e) when (e is JsonException or IOException or InvalidOperationException) { return null; } }).Where(p => p != null).ToList();
         return things.Take(cut).Concat(saved).Concat(ready).Concat(things.Skip(cut));
     }
-    Stamp Building(string kind) { architect.Enemies = level.Side == "dark" ? ["LEVELGOAL_BIRD_SHOCKTROOPER", "LEVELGOAL_BIRD_SOLDIER_RED", "LEVELGOAL_BIRD_SOLDIER_YELLOW"] : ["LEVELGOAL_PIG_BATTLEDROID", "LEVELGOAL_PIG_BATTLEDROID", "LEVELGOAL_PIG_TUSKENRAIDER"]; return architect.Build(kind); }
+    Stamp Building(string kind) { string[] who = level.Side == "dark" ? ["LEVELGOAL_BIRD_SHOCKTROOPER", "LEVELGOAL_BIRD_SOLDIER_RED", "LEVELGOAL_BIRD_SOLDIER_YELLOW"] : ["LEVELGOAL_PIG_BATTLEDROID", "LEVELGOAL_PIG_BATTLEDROID", "LEVELGOAL_PIG_TUSKENRAIDER"]; architect.Enemies = who.Select(Game.Same).ToArray(); return architect.Build(kind); }
     void Take(string id)
     {
         Ui.Guard(() => { brush = id; canvas.SetBrush(id.StartsWith("build:") ? Building(id[6..]) : id.StartsWith("saved:") ? Stamp.FromJson(Core.Json.ReadObject(id[6..])) : Stamp.One(id)); Hint(); });

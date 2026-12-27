@@ -37,9 +37,8 @@ public sealed class Pics : StackPanel
     void Draw()
     {
         tiles.Children.Clear();
-        foreach (var (state, name, kinds) in Art.States)
+        foreach (var (state, name, _) in Art.For(kind))
         {
-            if (!kinds.Contains(kind)) continue;
             bool own = File.Exists(FileFor(state)); var size = state == "normal" ? 104.0 : 68;
             var pic = Thumbs.FileOr(own ? FileFor(state) : null, Original(state), size - 16, size - 16); pic.Opacity = own || state == "normal" ? 1 : .38;
             var label = Ui.Text(kind == "blocks" && state == "damaged" ? "Cracked" : name, 11.5, soft: !own); label.TextAlignment = TextAlignment.Center;
@@ -163,7 +162,7 @@ public sealed partial class CreatePage
         NameBox(f, doc); f.Pick("base", "Based on", "Its ground, foreground and anything you don't change.", Sceneries, null, after: () => { Edit(); }, show: Catalog.ThemeName);
         IEnumerable<PickItem> Music() => ModSounds().Where(s => s.Group is "This mod" or "Ambience" or "Music").Concat(Picker.Sounds().Where(s => s.Id.StartsWith("music", StringComparison.OrdinalIgnoreCase)));
         f.Pick("music", "Music", null, () => Music().DistinctBy(s => s.Id), null, "Same as the original", show: SoundLabel);
-        var sky = Catalog.Scenery.GetValueOrDefault(doc.Data.Text("base", ""))?.Sky ?? new double[] { 0, 0, 0 }; if (doc.Data["sky"] is JsonArray { Count: 3 } own) sky = own.Select(x => x.Number()).ToArray();
+        var sky = Catalog.Scenery.GetValueOrDefault(Game.Same(doc.Data.Text("base", "")))?.Sky ?? new double[] { 0, 0, 0 }; if (doc.Data["sky"] is JsonArray { Count: 3 } own) sky = own.Select(x => x.Number()).ToArray();
         f.Add(Ui.Row("Sky colour", null, new ColorBox(Color.FromRgb((byte)sky[0], (byte)sky[1], (byte)sky[2]), c => { doc.Data["sky"] = new JsonArray(c.R, c.G, c.B); doc.Touch(); Preview(); })));
         f.Switch("keepFront", "Keep the ground picture", "The grass, sand or floor in front of the level.", true);
         var box = new StackPanel(); f.Add(box);
@@ -173,7 +172,7 @@ public sealed partial class CreatePage
             if (all == null)
             {
                 box.Children.Add(Ui.Text("It still has the original background. Change it by copying the original layers or starting with an empty sky.", soft: true));
-                box.Children.Add(Ui.H(6, Ui.Button("Copy the original layers", () => { doc.Data["layers"] = OriginalLayers(doc.Data.Text("base", "theme_naboo_surface_2")); doc.Touch(); Draw(); Preview(); }), Ui.Button("Start empty", () => { doc.Data["layers"] = new JsonArray(); doc.Touch(); Draw(); Preview(); })).Pad(0, 10)); return;
+                box.Children.Add(Ui.H(6, Ui.Button("Copy the original layers", () => { doc.Data["layers"] = OriginalLayers(Game.Same(doc.Data.Text("base", Game.Now.Scenery))); doc.Touch(); Draw(); Preview(); }), Ui.Button("Start empty", () => { doc.Data["layers"] = new JsonArray(); doc.Touch(); Draw(); Preview(); })).Pad(0, 10)); return;
             }
             foreach (var o in all.OfType<JsonObject>().ToList())
             {
@@ -198,12 +197,12 @@ public sealed partial class CreatePage
     }
     readonly HashSet<JsonObject> opened = new();
     /// <summary>The game's sceneries and those of mods.</summary>
-    public static IEnumerable<PickItem> Sceneries(Mod self) => State.Mods.OrderBy(m => m.Id == self.Id ? 0 : 1).SelectMany(m => m.Items("themes").Select(f => (M: m, F: f, I: Picker.OwnItem(m, self, "themes", f)))).Select(x => new PickItem(x.I.Id, x.I.Name, Group: x.M.Name, Draw: () => State.Painter(self).ScenePicture(x.I.Id, 320, 180), Key: $"{x.F}|{File.GetLastWriteTimeUtc(x.F).Ticks}")).Concat(Sceneries().Select(s => s with { Group = "Star Wars II" }));
+    public static IEnumerable<PickItem> Sceneries(Mod self) => State.Mods.OrderBy(m => m.Id == self.Id ? 0 : 1).SelectMany(m => m.Items("themes").Select(f => (M: m, F: f, I: Picker.OwnItem(m, self, "themes", f)))).Select(x => new PickItem(x.I.Id, x.I.Name, Group: x.M.Name, Draw: () => State.Painter(self).ScenePicture(x.I.Id, 320, 180), Key: $"{x.F}|{File.GetLastWriteTimeUtc(x.F).Ticks}")).Concat(Sceneries().Select(s => s with { Group = Game.Now.Short }));
     static IEnumerable<PickItem> Sceneries() => Catalog.Themes.Select(t => new PickItem(t, Catalog.ThemeName(t), Draw: () => State.Painter(null).ScenePicture(t, 320, 180)));
     static JsonArray OriginalLayers(string theme)
     {
         var a = new JsonArray();
-        foreach (var l in Catalog.Scenery[Catalog.Scenery.ContainsKey(theme) ? theme : "theme_naboo_surface_2"].Back.OrderByDescending(l => l.Z))
+        foreach (var l in Catalog.Scenery[Catalog.Scenery.ContainsKey(theme) ? theme : Game.Now.Scenery].Back.OrderByDescending(l => l.Z))
         {
             var o = new JsonObject { ["sprite"] = l.Sprite, ["zDistance"] = l.Z, ["offsetX"] = l.X, ["offsetY"] = l.Y, ["flags"] = l.Repeat ? new JsonArray("OVERSTRETCH_ANCHOR_V", "H_REPEAT") : new JsonArray("OVERSTRETCH_ANCHOR_V") };
             if (l.ScaleX == l.ScaleY) o["scale"] = l.ScaleX; else { o["scaleX"] = l.ScaleX; o["scaleY"] = l.ScaleY; }
@@ -215,7 +214,7 @@ public sealed partial class CreatePage
     // ---- levels ---------------------------------------------------------------------------------------
     string NewLevel()
     {
-        const string surprise = "surprise"; int seed = Environment.TickCount; Level Invent() => new Architect(new Random(seed)).Level("", seed % 3 == 0 ? "dark" : "light");
+        const string surprise = "surprise"; int seed = Environment.TickCount; Level Invent() => new Architect(new Random(seed)).Level("", seed % 3 == 0 && Game.Now.Sides ? "dark" : "light");
         var start = Picker.Show("Start from", Levels.Items().Prepend(new PickItem(surprise, "A surprise", Group: "New", Draw: () => State.Painter(null).Picture(Invent(), 320, 180), Key: surprise + seed)).Prepend(new PickItem("", "Empty level", Group: "New", Draw: () => State.Painter(null).Picture(new Level(), 320, 180))), ""); if (start == null) return null;
         if (Dialogs.Ask("New level", "Name", start is "" or surprise ? "" : Levels.Name(start) + " remix", "Create") is not { } name) return null;
         var l = start == "" ? new Level() : start == surprise ? Invent() : Levels.Read(start); l.Name = name; var file = Free("levels", name, ".json"); Json.Write(file, l.ToJson()); return file;
@@ -269,7 +268,7 @@ public sealed partial class CreatePage
         var info = mod.Info; void Save() { mod.SaveInfo(); } var f = new Form(info, Save); var icon = new ContentControl { Focusable = false }; void Icon() { mod.IconFile = File.Exists(Path.Combine(mod.Dir, "icon.png")) ? Path.Combine(mod.Dir, "icon.png") : null; icon.Content = ModsPage.Icon(mod, 84); } Icon();
         f.Add(Ui.H(18, icon, Ui.V(8, Ui.Text("Icon", 14, bold: true), Ui.H(6, Ui.Button("Choose a picture", () => { if (Pics.Ask() is { } p) { Imaging.SavePng(Art.Square(Imaging.TryLoad(p) ?? throw new ModException("That isn't a picture.")), Path.Combine(mod.Dir, "icon.png")); Icon(); } }), Ui.Button("Remove", () => { File.Delete(Path.Combine(mod.Dir, "icon.png")); Icon(); })))).Pad(0, 0, 0, 14));
         f.Text("name", "Name"); f.Text("author", "Made by"); f.Text("version", "Version"); f.Text("about", "Description", "What does it do?", true);
-        f.Heading("Works with"); Names("requires", "Needs", "These have to be switched on too."); Names("conflicts", "Clashes with", "These can't be switched on at the same time.");
+        f.Heading("Works with"); f.Add(GamesRow(mod, Save)); Names("requires", "Needs", "These have to be switched on too."); Names("conflicts", "Clashes with", "These can't be switched on at the same time.");
         void Names(string key, string label, string about)
         {
             string[] Now() => (info[key] as JsonArray ?? []).Select(x => x?.ToString()).ToArray(); var b = new Button(); void Show() { var n = Now(); b.Content = n.Length == 0 ? "None" : string.Join(", ", n.Select(i => State.Mods.FirstOrDefault(m => m.Id == i)?.Name ?? i)); }
@@ -281,6 +280,17 @@ public sealed partial class CreatePage
         }
         f.Heading("Settings for players"); f.Add(Ui.Text("Switches, sliders and lists that show up on the Mods page and in the game's menu. Scripts read them with CBM.setting.", soft: true).Pad(0, 0, 0, 6)); f.Add(SettingsDesigner());
         f.Add(Ui.H(6, Ui.Button("Compile", () => { Doc.FlushAll(); State.ReloadMods(); ModsPage.Compile(State.Mods.First(m => m.Id == mod.Id)); }, "Primary", "\uE8B7"), Ui.Button("Open folder", () => ModsPage.Folder(mod.Dir), null, "\uE838")).Pad(0, 26)); return f.Panel;
+    }
+    /// <summary>Which games a mod is for. One of them always stays ticked.</summary>
+    public static FrameworkElement GamesRow(Mod m, Action save)
+    {
+        var b = new Button { MinWidth = 200, MaxWidth = 300 }; void Show() => b.Content = m.GameNames; Show();
+        b.Click += (_, _) => Ui.Guard(() =>
+        {
+            var on = Dialogs.Tick("Games", Game.All.Select(g => (g.Id, g.Name)), m.Games.Select(g => g.Id)); if (on == null) return; if (on.Count == 0) throw new ModException("A mod has to be for one game at least.");
+            m.Games = Game.All.Where(g => on.Contains(g.Id)).ToList(); m.Info["games"] = new JsonArray(m.Games.Select(g => (JsonNode)g.Id).ToArray()); save(); Show();
+        });
+        return Ui.Row("Games", "Tick the ones you have tried it in.", b.Name("Games"));
     }
     FrameworkElement SettingsDesigner()
     {

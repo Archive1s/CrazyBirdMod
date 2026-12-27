@@ -3,19 +3,24 @@ MAKING GOOD LEVELS
 HOW FAR BIRDS FLY   (gravity 1, launch power 1)
   Every bird leaves the slingshot equally fast. Only the angle counts:
     angle      15   25   35   45   55   65   75
-    lands at   6.5  8.3  9.6  9.9  9.2  7.4  4.8
+[[    lands at   6.5  8.3  9.6  9.9  9.2  7.4  4.8
     top height 1.1  1.6  2.3  3.0  3.8  4.5  5.0
   The farthest point at some height:   height 0: 9.9   1: 8.9   2: 7.8   3: 6.5   4: 4.9
-  Nearly everything can be hit in two ways: flat, or high from above. "cbm aim" says both, and what is in the way.
+||    lands at   7.4  9.5  11.0 11.4 10.5 8.5  5.5
+    top height 1.1  1.7  2.5  3.4  4.3  5.1  5.7
+  The farthest point at some height:   height 0: 11.4   1: 10.4   2: 9.3   3: 8.1   4: 6.7
+]]  Nearly everything can be hit in two ways: flat, or high from above. "cbm aim" says both, and what is in the way.
   A flat shot below 15 degrees hits hardest at the bottom. A steep one comes down on roofs.
   What is farther away needs help: a chain of TNT, a falling tower, a ball on a slope, a bird with a power, less gravity.
 
 HOW LARGE THINGS ARE
-  A bird is about 0.3 wide, most enemies 0.35, a 4x4 block 0.4, a plank 1x10 is 1 long and 0.1 high.
-  An enemy needs a room of 0.45 x 0.45. Between two posts 1x8 (0.8 high) and under a 1x10 plank it fits well.
-  The first view shows about x -2 to 12 and heights up to 5. Keep a level inside that.
-  In the game's own levels half of all enemies stand at x 5 to 11, and up to 3.6 high. Usual are 20 to 90 blocks,
-  4 to 13 enemies, 3 or 4 birds and 0 to 4 TNT.
+[[  A bird is about 0.3 wide, most enemies 0.35, a 4x4 block 0.4, a plank 1x10 is 1 long and 0.1 high.
+  An enemy needs a room of 0.45 x 0.45.||  A bird is about 0.2 wide (Terence much more), a pig 0.37, small ones 0.22, a king 0.56. A 4x4 block is 0.4, a plank 1x10
+  is 1 long and 0.1 high. A pig needs a room of 0.45 x 0.45.]] Between two posts 1x8 (0.8 high) and under a 1x10 plank it fits well.
+[[  The first view shows about x -2 to 12 and heights up to 5. Keep a level inside that.||  The first view shows about x -3 to 7 and heights up to 5, after a look at the enemies. Keep a level below x 12.]]
+[[  In the game's own levels half of all enemies stand at x 5 to 11, and up to 3.6 high. Usual are 20 to 90 blocks,
+  4 to 13 enemies, 3 or 4 birds and 0 to 4 TNT.||  In the game's own levels most pigs stand at x 5 to 11, and up to 3.5 high. Usual are 35 to 140 blocks,
+  4 to 12 pigs, 3 to 5 birds and 0 to 3 TNT.]]
 
 WHAT HOLDS WHAT
   Glass breaks from a touch, wood from a good hit, stone only from a hard one or from TNT. Long pieces are tougher.
@@ -31,12 +36,14 @@ WHAT MAKES IT FUN
   - Chain reactions. Let the first bird open the way for the second.
   - The last enemy a little hidden, but never out of reach. Nothing is worse than one enemy that can't be hit.
   - Choose the birds for the level: a splitting bird for many weak targets, a strong one for stone.
-  - Coins along a good flight path show players where to shoot:
+[[  - Coins along a good flight path show players where to shoot:
       repeat 7 as i
         coin at 2 + i*0.5 mid 3 - (i-3)*(i-3)*0.1
       end
-  - Moving parts (windmill, lift, a hinge with a motor) make timing matter. One or two are enough.
-  - Set pieces from the same scenery look best: cbm list blocks tatooine, cbm list blocks coruscant ...
+||  - Two portals of one colour open a way that is not there otherwise. Keep them at least 1.5 apart, and keep blocks off them.
+  - Water (water: 1.2) makes wood float: a raft with a tower on it, a pig on a plank. Stone goes down.
+]]  - Moving parts (windmill, lift, a hinge with a motor) make timing matter. One or two are enough.
+  - Set pieces from the same scenery look best: [[cbm list blocks tatooine, cbm list blocks coruscant ...||cbm list blocks halloween, cbm list blocks snow ...]]
 
 HOW HARD IT IS
   cbm test plays the level about a dozen times, aiming at enemies with some luck. As a rule:
@@ -48,7 +55,8 @@ HOW HARD IT IS
 
 IDEAS TO START FROM
   A tower of glass with a boss on top. Two camps and a bridge between them. An avalanche: stone balls behind a gate of
-  glass on a slope. Dominoes that end at a TNT. A planet with enemies all around it (floor: no, planet gravity).
-  Balloons of water or air (ball of water, air bubble). A windmill that guards the only way in. A prison on a chain.
-  A convoy of wagons. An enemy city drawn with "map". A castle that stands on armoured TNT.
-  "cbm surprise" makes up a level to start from. "cbm text 2D-5" shows how the game's own ones are built.
+  glass on a slope. Dominoes that end at a TNT. [[A planet with enemies all around it (floor: no, planet gravity).
+  Balloons of water or air (ball of water, air bubble).||A pig behind a wall that only a portal gets past.
+  A flooded cellar with a treasure chest.]] A windmill that guards the only way in. A prison on a chain.
+  A convoy of wagons. An enemy city drawn with "map". A castle that stands on TNT.
+  "cbm surprise" makes up a level to start from. "cbm text [[2D-5||'Piglantis 1-5']]" shows how the game's own ones are built.

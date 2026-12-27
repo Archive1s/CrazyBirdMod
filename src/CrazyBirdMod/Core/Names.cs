@@ -29,6 +29,7 @@ public static class Names
     public static string Of(string id) { lock (cache) return cache.TryGetValue(id, out var n) ? n : cache[id] = Make(id); }
     static string Make(string id)
     {
+        if (Catalog.Blocks.TryGetValue(id, out var known) && known.Title != null) return known.Title;
         if (Catalog.Characters.FirstOrDefault(c => c.Def == id) is { } bird) return bird.Name;
         if (Special.FirstOrDefault(s => s.Id == id).Name is { } special) return special; if (Own.TryGetValue(id, out var own)) return own;
         if (id.EndsWith("_HORFLIP", StringComparison.Ordinal)) return Of(id[..^8]) + " (mirrored)";
@@ -38,9 +39,9 @@ public static class Names
         return Catalog.Pretty(n + "_").Trim().Replace("C-3po", "C-3PO");
     }
 
-    public static readonly string[] Groups = { "Wood", "Glass", "Stone", "Explosives", "Ground", "Naboo and Gungan city", "Naboo palace and plains", "Tatooine", "Coruscant and Kamino", "Bosses and vehicles", "Plants and scenery", "Other" };
+    public static readonly string[] Groups = Catalog.Categories.Count > 0 ? Catalog.Categories.ToArray() : new[] { "Wood", "Glass", "Stone", "Explosives", "Ground", "Naboo and Gungan city", "Naboo palace and plains", "Tatooine", "Coruscant and Kamino", "Bosses and vehicles", "Plants and scenery", "Other" };
     public static string Group(BlockInfo b) =>
-        b.Name.Contains("TNT") ? "Explosives" : b.Group switch
+        b.Category != null ? b.Category : b.Name.Contains("TNT") ? "Explosives" : b.Group switch
         {
             "woodBlocks" => "Wood", "glassBlocks" => "Glass", "stoneBlocks" => "Stone", "staticBlocks" => "Ground", "bossBlocks" => "Bosses and vehicles",
             _ => b.Material is "plant" or "decoration" or "commonTree" ? "Plants and scenery" : b.Group switch
@@ -50,13 +51,15 @@ public static class Names
             },
         };
     public static IEnumerable<BlockInfo> Enemies => Catalog.Blocks.Values.Where(b => b.Goal && Catalog.Placeable(b)).OrderBy(b => b.Name.StartsWith("BLOCK_BOSS")).ThenBy(b => Of(b.Name));
+    /// <summary>Whether an enemy is a boss, a pig or a bird.</summary>
+    public static string Kind(BlockInfo b) => b.Name.StartsWith("BLOCK_BOSS") ? "Bosses" : !Game.Now.Sides || b.Name.Contains("_PIG_") ? "Pigs" : "Birds";
     public static IEnumerable<BlockInfo> Blocks => Catalog.Blocks.Values.Where(b => Catalog.Placeable(b) && !b.Goal && b.Group != "sensorBlocks").OrderBy(b => Array.IndexOf(Groups, Group(b))).ThenBy(b => Of(b.Name), StringComparer.CurrentCultureIgnoreCase);
 
     public static string Sound(string id) => Regex.Replace(id, "^(birds|pigs|weapons|menu|ambience|music)_", "").Replace('_', ' ');
-    public static string SoundGroup(string id) => id.Split('_', ' ')[0].ToLowerInvariant() switch { "birds" => "Birds", "pigs" or "piglette" => "Pigs", "weapons" or "lightsaber" or "laser" => "Weapons", "ambience" => "Ambience", "wood" or "ice" or "light" or "rock" or "stone" or "metal" or "tnt" => "Blocks", "menu" or "button" => "Menus", _ => "Other" };
+    public static string SoundGroup(string id) => id.Split('_', ' ')[0].ToLowerInvariant() switch { "birds" or "bird" => "Birds", "pigs" or "piglette" or "pig" => "Pigs", "weapons" or "lightsaber" or "laser" => "Weapons", "ambience" => "Ambience", "wood" or "ice" or "light" or "rock" or "stone" or "metal" or "tnt" => "Blocks", "menu" or "button" => "Menus", _ => "Other" };
     /// <summary>What can play in the background of a level.</summary>
-    public static IEnumerable<string> Tunes => Catalog.Sounds.Keys.Where(s => s.StartsWith("music") || s.StartsWith("ambience") || s is "title_theme" or "tutorial_music").Order(StringComparer.Ordinal);
-    public static string Tune(string id) => id switch { "title_theme" => "Title music", "tutorial_music" => "Tutorial music", _ => (id.StartsWith("music") ? "Music: " : "Ambience: ") + Regex.Replace(Sound(id), @"\b0?1$", "").Trim() };
+    public static IEnumerable<string> Tunes => Catalog.Tunes.Count > 0 ? Catalog.Tunes.OrderBy(t => t.Value, StringComparer.CurrentCultureIgnoreCase).Select(t => t.Key) : Catalog.Sounds.Keys.Where(s => s.StartsWith("music") || s.StartsWith("ambience") || s is "title_theme" or "tutorial_music").Order(StringComparer.Ordinal);
+    public static string Tune(string id) => Catalog.Tunes.TryGetValue(id, out var name) ? name : id switch { "title_theme" => "Title music", "tutorial_music" => "Tutorial music", _ => (id.StartsWith("music") ? "Music: " : "Ambience: ") + Regex.Replace(Sound(id), @"\b0?1$", "").Trim() };
 }
 
 /// <summary>Finds things by the names people use for them, in the game and in every installed mod. Capitals, spaces and dashes don't matter.</summary>
@@ -82,9 +85,11 @@ public sealed class Finder
                 {
                     string file = Path.GetFileNameWithoutExtension(f), id = m.Id == self?.Id ? $"{one}:{file}" : $"{one}:{m.Id}/{file}", name = Title(f); Add(to, name, id); Add(to, file, id, name); Add(to, id, id, name);
                 }
-        foreach (var s in Names.Special) Add(pieces, s.Name, s.Id); foreach (var b in Names.Enemies) Add(pieces, Names.Of(b.Name), b.Name); foreach (var b in Names.Blocks) Add(pieces, Names.Of(b.Name), b.Name);
+        foreach (var s in Names.Special) if (Catalog.Blocks.ContainsKey(s.Id)) Add(pieces, s.Name, s.Id); foreach (var b in Names.Enemies) Add(pieces, Names.Of(b.Name), b.Name); foreach (var b in Names.Blocks) Add(pieces, Names.Of(b.Name), b.Name);
         // The game's own words for things work too, and so do words in another order.
         foreach (var b in Names.Enemies.Concat(Names.Blocks)) Add(pieces, Regex.Replace(Regex.Replace(b.Name, "^(BLOCKS?|LEVELGOAL_PIG|LEVELGOAL_BIRD|LEVELGOAL)_", ""), "_1$", ""), b.Name, Names.Of(b.Name));
+        foreach (var b in Catalog.Blocks.Values) if (b.Plain && b.Hidden) Add(pieces, Names.Of(b.Name), b.Name); // ground in more sizes than the lists show
+        foreach (var (theirs, ours) in Catalog.Same) if (Catalog.Blocks.ContainsKey(ours)) Add(pieces, Regex.Replace(Regex.Replace(theirs, "^(BLOCK|LEVELGOAL_PIG|LEVELGOAL_BIRD)_", ""), "_1$", ""), ours, Names.Of(ours));
         foreach (var g in pieces.Values.Distinct().GroupBy(p => Bag(p.Name)).Where(g => g.Count() == 1)) bags[g.Key] = g.First().Id;
         if (Directory.Exists(Stamp.Folder)) foreach (var f in Directory.EnumerateFiles(Stamp.Folder, "*.json").Order(StringComparer.OrdinalIgnoreCase)) { saved.TryAdd(Key(Path.GetFileNameWithoutExtension(f)), f); try { saved.TryAdd(Key(Json.ReadObject(f).Text("structure", "")), f); } catch (Exception e) when (e is JsonException or IOException) { } }
         foreach (var c in Catalog.Characters) { Add(birds, c.Name, c.Id); Add(birds, c.Id, c.Id, c.Name); }

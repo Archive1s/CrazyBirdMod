@@ -122,8 +122,8 @@ public static class Picker
     }
 
     // ---- the lists that come up again and again ----
-    public static IEnumerable<PickItem> Characters() => Catalog.Characters.Select(c => new PickItem(c.Id, c.Name, Catalog.Blocks[c.Def].Sprite, c.Dark ? "Pork side" : "Bird side"));
-    public static IEnumerable<PickItem> Enemies() => Names.Enemies.Select(b => new PickItem(b.Name, Names.Of(b.Name), b.Sprite, b.Name.StartsWith("BLOCK_BOSS") ? "Bosses" : b.Name.Contains("_PIG_") ? "Pigs" : "Birds"));
+    public static IEnumerable<PickItem> Characters() => Catalog.Characters.Select(c => new PickItem(c.Id, c.Name, Catalog.Blocks[c.Def].Sprite, !Game.Now.Sides ? null : c.Dark ? "Pork side" : "Bird side"));
+    public static IEnumerable<PickItem> Enemies() => Names.Enemies.Select(b => new PickItem(b.Name, Names.Of(b.Name), b.Sprite, Names.Kind(b)));
     public static IEnumerable<PickItem> Blocks() => Names.Blocks.Select(b => new PickItem(b.Name, Names.Of(b.Name), b.Sprite, Names.Group(b)));
     public static IEnumerable<PickItem> Special(Painter p) => Names.Special.Select(x => new PickItem(x.Id, x.Name, Group: "Special", About: x.About, Draw: () => p.Sketch(Stamp.One(x.Id), 128, 96), Tile: true));
     public static IEnumerable<PickItem> Own(IEnumerable<Mod> mods, Mod self, params string[] kinds) => mods.SelectMany(m => kinds.SelectMany(kind => m.Items(kind).Select(f => OwnItem(m, self, kind, f))));
@@ -132,7 +132,7 @@ public static class Picker
         string id = Path.GetFileNameWithoutExtension(file), name = Catalog.Pretty(id), basis = null;
         try { var o = Json.ReadObject(file); name = o.Text("name", name); basis = o.Text("base"); } catch (Exception e) when (e is System.Text.Json.JsonException or IOException) { }
         var one = kind switch { "birds" => "bird", "enemies" => "enemy", "blocks" => "block", _ => "theme" };
-        var sprite = kind == "birds" ? TuningPage.BaseSprite(basis ?? "QuiGon") : Catalog.Blocks.GetValueOrDefault(basis ?? (kind == "enemies" ? "LEVELGOAL_PIG_BATTLEDROID" : "BLOCK_WOOD_2X2_1"))?.Sprite;
+        var sprite = kind == "birds" ? TuningPage.BaseSprite(basis ?? Game.Now.Bird) : Catalog.Blocks.GetValueOrDefault(Game.Same(basis ?? (kind == "enemies" ? Game.Now.Enemy : Game.Now.Block)))?.Sprite;
         var art = Path.Combine(m.Dir, "art", id + ".png");
         return new PickItem(m == self ? $"{one}:{id}" : $"{one}:{m.Id}/{id}", name, sprite, m.Name, File.Exists(art) ? art : null);
     }
@@ -142,7 +142,7 @@ public static class Picker
     /// <summary>The name shown for a reference such as "enemy:slime", "Yoda" or BLOCK_WOOD_4X4_1.</summary>
     public static string NameOf(Mod self, string id)
     {
-        if (string.IsNullOrEmpty(id)) return "";
+        if (string.IsNullOrEmpty(id)) return ""; if (Game.Same(id) is { Length: > 0 } here) id = here;
         if (Catalog.Characters.FirstOrDefault(c => c.Id == id) is { } c) return c.Name;
         int at = id.IndexOf(':'); if (at < 0) return Names.Of(id);
         var kind = id[..at] switch { "bird" => "birds", "enemy" => "enemies", "block" => "blocks", _ => "themes" };

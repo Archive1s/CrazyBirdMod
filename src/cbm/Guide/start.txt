@@ -1,14 +1,17 @@
 CRAZYBIRDMOD IN ONE PAGE
 
-cbm makes levels, birds, enemies and whole mods for Angry Birds Star Wars II, and plays them in the real game
+cbm makes levels, birds, enemies and whole mods for Angry Birds [[Star Wars II||Seasons]], and plays them in the real game
 to find out whether they work. Nothing here needs a window, so an AI can do all of it.
+
+This page is about [[Star Wars II. "cbm game seasons" changes to Seasons||Seasons. "cbm game sw2" changes to Star Wars II]], and every text and list here follows.
+For one command only, put it in front:  cbm --game [[seasons||sw2]] list birds
 
 A LEVEL FROM START TO FINISH
 
 1. Look around.
      cbm mods                         the mods that are there
      cbm list enemies                 names to use. Also: blocks, birds, scenery, buildings, powers, music ...
-     cbm text 2L-3                    any of the game's own levels as text, to learn from
+     [[cbm text 2L-3                    ||cbm text "Halloween 1-3"         ]]any of the game's own levels as text, to learn from
 
 2. Make a mod for it, once.
      cbm new "My levels" --author Me
@@ -16,9 +19,10 @@ A LEVEL FROM START TO FINISH
 3. Write the level into a text file. This one is complete:
 
        name: First Contact
-       side: light
+[[       side: light
        scenery: Tatooine
-       birds: Qui-Gon Jinn x2, Yoda
+       birds: Qui-Gon Jinn x2, Yoda||       scenery: Winter Wonderham
+       birds: Red x2, Bomb]]
 
        # two buildings with somebody on top, and a crate of TNT in between
        hut at 5

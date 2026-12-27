@@ -16,13 +16,15 @@ local math, string, table = g.math, g.string, g.table
 local CBM = CBM
 local C, num, on, guard, alive = CBM.config, CBM.num, CBM.enabled, CBM.guard, CBM.alive
 local F = CBM.features
+local GAME, U = CBM_GAME or {}, CBM.U
+local FONT, LETTER = GAME.font or "FONT_SPACE_BASIC", GAME.fontScale or 1
 local ACCENT = { 1, 0.478, 0.102 }
 
 ---------------------------------------------------------------- drawing helpers
 -- Text and rect use screen pixels. line, ring, disc and label use level coordinates.
 local function text(s, x, y, size, align)
-  local k = size * screenHeight / 1000
-  setFont("FONT_SPACE_BASIC")
+  local k = size * screenHeight / 1000 * LETTER
+  setFont(FONT)
   setRenderState(0, 0, k, k, 0)
   g.res.drawString("", string.upper(tostring(s)), x / k, y / k, "TOP", align or "LEFT")
   setRenderState(0, 0, 1, 1, 0)
@@ -35,8 +37,8 @@ end
 local widths = {}
 local function width(s, size)
   s = string.upper(tostring(s))
-  if not widths[s] then setFont("FONT_SPACE_BASIC"); widths[s] = g.res.getStringWidth(s) end
-  return widths[s] * size * screenHeight / 1000
+  if not widths[s] then setFont(FONT); widths[s] = g.res.getStringWidth(s) end
+  return widths[s] * size * screenHeight / 1000 * LETTER
 end
 -- Text that gets smaller when it would be too long.
 local function fit(s, x, y, size, room, align) local w = width(s, size); text(s, x, w > room and y + (1 - room / w) * size * screenHeight * 0.018 or y, w > room and size * room / w or size, align) end
@@ -52,7 +54,7 @@ local function line(x1, y1, x2, y2, w, r, gr, b, a)
 end
 CBM.line = line
 function CBM.ring(x, y, radius, w, r, gr, b, a)
-  local n = radius > 1 and 32 or 18
+  local n = radius > U and 32 or 18
   local px, py = x + radius, y
   for i = 1, n do
     local t = i / n * 2 * math.pi
@@ -77,23 +79,22 @@ function CBM.label(s, x, y, size)
   text(s, sx, sy, size or 0.4, "HCENTER")
 end
 -- The outline of any object, as level coordinates.
+local BOX = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } }
 function CBM.outline(o, w, r, gr, b, a)
   if not o.x or not o.definition then return end
-  if o.radius then
+  if CBM.radius(o) then
     CBM.ring(o.x, o.y, o.radius, w, r, gr, b, a)
     line(o.x, o.y, o.x + math.cos(o.angle or 0) * o.radius, o.y + math.sin(o.angle or 0) * o.radius, w, r, gr, b, a)
     return
   end
+  local hw, hh = CBM.halves(o)
+  if hw <= 0 or hh <= 0 then return end
   local d = blockTable.blocks[o.definition]
-  local ow, oh, t = o.width or (d and d.width), o.height or (d and d.height), o.angle or 0
-  if type(ow) ~= "number" or type(oh) ~= "number" then return end
-  local c, s = math.cos(t), math.sin(t)
-  local p = {}
-  for i, k in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
-    local lx, ly = k[1] * ow / 2, k[2] * oh / 2
-    p[i] = { o.x + lx * c - ly * s, o.y + lx * s + ly * c }
-  end
-  for i = 1, 4 do local q = p[i % 4 + 1]; line(p[i][1], p[i][2], q[1], q[2], w, r, gr, b, a) end
+  local corners = d.type == "polygon" and type(d.vertices) == "table" and #d.vertices > 2 and d.vertices or BOX
+  local c, s = math.cos(o.angle or 0), math.sin(o.angle or 0)
+  local function at(v) local x, y = ((v.x or v[1]) * 2 - 1) * hw, ((v.y or v[2]) * 2 - 1) * hh; return o.x + x * c - y * s, o.y + x * s + y * c end
+  local px, py = at(corners[#corners])
+  for _, v in ipairs(corners) do local x, y = at(v); line(px, py, x, y, w, r, gr, b, a); px, py = x, y end
 end
 local toasts = {}
 function CBM.toast(s, seconds)
@@ -107,7 +108,7 @@ local function healthBar(o)
   local full = CBM.guard("health", function() return blockTable.blocks[o.definition].strength end)
   if type(o.strength) ~= "number" or type(full) ~= "number" or full <= 0 then return end
   local f = math.max(0, math.min(1, o.strength / full))
-  local x, y = physicsToScreenTransform(o.x, o.y - (o.radius or 0.25) - 0.14)
+  local x, y = physicsToScreenTransform(o.x, o.y - (CBM.radius(o) or 0.25 * U) - 0.14 * U)
   local w, h = screenHeight * 0.055, screenHeight * 0.008
   rect(0, 0, 0, 0.65, x - w / 2 - 1, y - 1, w + 2, h + 2)
   if f > 0 then rect(math.min(1, 2 - 2 * f), math.min(0.85, 2 * f), 0.15, 1, x - w / 2, y, w * f, h) end
@@ -148,7 +149,7 @@ local function display()
     end
     guard("behaviour drawing", CBM.drawBehaviours)
     if on("health_bars") then for _, o in ipairs(CBM.enemiesAlive()) do healthBar(o) end end
-    if on("hitboxes") then for _, o in pairs(objects.world) do if o.radius then CBM.outline(o, 2, 255, 90, 50, 255) else CBM.outline(o, 2, 90, 220, 255, 220) end end end
+    if on("hitboxes") then for _, o in pairs(objects.world) do if CBM.radius(o) then CBM.outline(o, 2, 255, 90, 50, 255) else CBM.outline(o, 2, 90, 220, 255, 220) end end end
     local a = num("tint_strength", 0)
     if a > 0 then rect(num("tint_red", 0), num("tint_green", 0), num("tint_blue", 0), a, 0, 0, W, H) end
     if on("disco") then
@@ -686,7 +687,7 @@ local function draw()
   elseif r and r.about and r.about ~= "" then hint = r.about
   elseif #list > 4 then hint = hint .. "    Right click favourite    Middle click set a key" end
   fit(hint, px, y + H * 0.842, 0.32, right - px)
-  if cursor and g_currentCursorName then setRenderState(0, 0, 1, 1, 0); pcall(g.res.drawSprite, g_currentCursorName, cursor.x, cursor.y) end
+  if cursor and g_currentCursorName and not GAME.id then setRenderState(0, 0, 1, 1, 0); pcall(g.res.drawSprite, g_currentCursorName, cursor.x, cursor.y) end
 end
 
 ---------------------------------------------------------------- the moments of the toggles

@@ -31,7 +31,12 @@ static class GameCommands
         new("Tools", "tools", "[word]", "Lists the tools and what they are set to", "", Tools),
         new("Tools", "set", "<tool> <value>", "Changes a tool, also while the game is open", "", Set, "On and off work for switches, a number for sliders and a name for choices. \"normal\" sets it back."),
         new("Tools", "do", "<action>", "Does one of the quick actions in the game that is open", "", Do),
-        new("Tools", "game", "[folder]", "Shows or changes where Angry Birds Star Wars II is", "", Where),
+        new("Tools", "game", "[name or folder]", "Shows or changes which Angry Birds game this is about and where it is", "", Where, $"""
+              cbm game               shows the game that is in use and the others
+              cbm game seasons       from now on it is about Seasons. The names are {string.Join(" and ", Game.All.Select(g => g.Id))}
+              cbm game "D:\\Games\\X"  the folder of a game. It finds out by itself which one it is
+            To use another game for one command only, put --game and its name behind any command. Every game has its own settings and its own list of mods that are on.
+            """),
         new("Tools", "batch", "<file>", "Runs several commands, one per line", "keep-going", Batch, "Lines are written like on the command line, with or without the word cbm in front. Lines that start with # are skipped. Use - to pipe them in.\n  --keep-going  carries on after a command that failed"),
     };
 
@@ -53,7 +58,7 @@ static class GameCommands
                 ["ok"] = ok, ["errors"] = new JsonArray(t.Errors.Concat(t.Warnings).Select(e => (JsonNode)e).ToArray()), ["pieces"] = t.Pieces, ["enemies"] = t.Goals, ["enemiesAfterWaiting"] = t.GoalsAfter, ["movedByMotors"] = t.Driven,
                 ["brokenByThemselves"] = new JsonArray(t.Gone.Select(g => (JsonNode)S(g)).ToArray()), ["movedByThemselves"] = new JsonArray(t.Moved.Select(m => (JsonNode)new JsonObject { ["piece"] = S(m.Object), ["x"] = Math.Round(m.X, 3), ["height"] = Math.Round(m.Y, 3), ["turned"] = Math.Round(m.Turn, 1), ["stillMoving"] = !m.Still }).ToArray()),
                 ["tries"] = t.Tries.Count, ["won"] = won.Count, ["scores"] = new JsonArray(won.Select(w => (JsonNode)w.Score).ToArray()), ["birdsUsed"] = new JsonArray(won.Select(w => (JsonNode)w.Birds).ToArray()), ["stars"] = stars == null ? null : new JsonArray(stars.Select(s => (JsonNode)s).ToArray()),
-                ["bestTry"] = t.Tries.OrderByDescending(x => x.Won).ThenByDescending(x => x.Score).FirstOrDefault() is { } best ? new JsonArray(best.Shots.Select(s => (JsonNode)new JsonObject { ["bird"] = Bird(s.Bird), ["angle"] = Math.Round(s.Angle, 1), ["enemies"] = s.Hit, ["points"] = s.Points }).ToArray()) : null,
+                ["bestTry"] = t.Tries.OrderByDescending(x => x.Won).ThenByDescending(x => x.Score).FirstOrDefault() is { } best ? new JsonArray(best.Shots.Select(s => (JsonNode)new JsonObject { ["bird"] = Bird(s.Bird, mods), ["angle"] = Math.Round(s.Angle, 1), ["enemies"] = s.Hit, ["points"] = s.Points }).ToArray()) : null,
                 ["photos"] = new JsonArray(t.Photos.Select(p => (JsonNode)p).ToArray()), ["seconds"] = Math.Round(t.Seconds, 1),
             }); return ok ? 0 : 1;
         }
@@ -70,11 +75,16 @@ static class GameCommands
         if (t.Tries.Count > 0)
         {
             Out.WriteLine($"Won {won.Count} of {Count(t.Tries.Count, "try", "tries")}.{(won.Count == 0 ? $" The closest left {Count(t.Tries.Min(x => x.Left), "enemy", "enemies")}." : $" It took {won.Min(w => w.Birds)}{(won.Min(w => w.Birds) == won.Max(w => w.Birds) ? "" : $" to {won.Max(w => w.Birds)}")} of {Count(c.Level.Birds.Count, "bird", "birds")} and gave {won.Min(w => w.Score):#,0} to {won.Max(w => w.Score):#,0} points.")}{(won.Count == t.Tries.Count && won.Count > 4 ? " That may be too easy." : won.Count == 0 && t.Tries.Count > 8 ? " That may be too hard." : "")}");
-            if (t.Tries.OrderByDescending(x => x.Won).ThenByDescending(x => x.Score).First() is var best) { Out.WriteLine("Best try:"); foreach (var s in best.Shots) Out.WriteLine($"  {Bird(s.Bird)} at {s.Angle:0} degrees: {(s.Hit == 0 ? "no enemy" : Count(s.Hit, "enemy", "enemies"))}, {s.Points:#,0} points"); }
+            if (t.Tries.OrderByDescending(x => x.Won).ThenByDescending(x => x.Score).First() is var best) { Out.WriteLine("Best try:"); foreach (var s in best.Shots) Out.WriteLine($"  {Bird(s.Bird, mods)} at {s.Angle:0} degrees: {(s.Hit == 0 ? "no enemy" : Count(s.Hit, "enemy", "enemies"))}, {s.Points:#,0} points"); }
         }
         if (saved != null) Out.WriteLine(saved); else if (stars != null) Out.WriteLine($"Fitting stars: {stars[0]} {stars[1]} (now {c.Level.Stars[0]} {c.Level.Stars[1]}). --set-stars uses them."); if (t.Photos.Count > 0) Out.WriteLine($"Photos: {string.Join(", ", t.Photos.Select(Path.GetFileName))} in {o.Photos}"); return ok ? 0 : 1;
     }
-    static string Bird(string def) => Catalog.Characters.FirstOrDefault(c => c.Def == def)?.Name ?? Catalog.Pretty(def.Replace("CBM_", ""));
+    static string Bird(string def, List<Mod> mods)
+    {
+        if (Catalog.Characters.FirstOrDefault(c => c.Def == def) is { } known) return known.Name;
+        foreach (var m in mods) foreach (var f in m.Items("birds")) if (def == Builder.DefOf("birds", m, f)) return Shared.Title(f);
+        return Catalog.Pretty(def);
+    }
     static string How(Moved m)
     {
         var l = new List<string>(); if (m.Y < -.05) l.Add($"fell {N(-m.Y)}"); else if (m.Y > .05) l.Add($"rose {N(m.Y)}"); if (Math.Abs(m.X) > .05) l.Add($"went {N(Math.Abs(m.X))} to the {(m.X < 0 ? "left" : "right")}"); if (Math.Abs(m.Turn) > 5) l.Add($"turned {Math.Abs(m.Turn):0} degrees"); if (l.Count == 0) l.Add("moved a little"); return string.Join(", ", l) + (m.Still ? "" : ", still moving");
@@ -86,7 +96,7 @@ static class GameCommands
 
     static System.Diagnostics.Process Open => GameCopy.Main.Running() ?? throw new ModException("The modded game isn't open. Start it with: cbm play");
     static Builder For(Level test = null) => new(Shared.Profile, Mods.Where(m => Shared.Profile.Enabled.Contains(m.Id)).OrderBy(m => Shared.Profile.Order.IndexOf(m.Id)).ToList(), () => Sprites) { Test = test };
-    static BuildResult Make(string level, Level test = null) { _ = Game; return For(test).Build(level); }
+    static BuildResult Make(string level, Level test = null) { _ = GameDir; return For(test).Build(level); }
     static int Build(Args a) { a.Done(); var r = Make(null); if (a.Json) Program.Print(new JsonObject { ["ok"] = true, ["summary"] = r.Summary, ["warnings"] = new JsonArray(r.Warnings.Select(w => (JsonNode)w).ToArray()) }); else { foreach (var w in r.Warnings) Out.WriteLine("Worth a look: " + w); Out.WriteLine($"{r.Summary}. Ready to play."); } return 0; }
     static int Play(Args a)
     {
@@ -166,8 +176,17 @@ static class GameCommands
     }
     static int Where(Args a)
     {
-        var dir = string.Join(" ", a.Rest()); if (dir != "") { Shared.Profile.GamePath = GameFinder.Choose(dir.Trim('"')); Shared.Profile.Save(); }
-        if (a.Json) Program.Print(new JsonObject { ["ok"] = GameFinder.IsGame(Shared.Profile.GamePath), ["game"] = Shared.Profile.GamePath, ["mods"] = CrazyBirdMod.Core.Profile.ModsDir }); else Out.WriteLine($"Game: {Game}\nMods: {CrazyBirdMod.Core.Profile.ModsDir}"); return 0;
+        var said = string.Join(" ", a.Rest()).Trim('"'); var g = Game.Now; var p = Shared.Profile;
+        if (said != "")
+        {
+            // The name of a game, or a folder. The folder may belong to another game than the current one.
+            string dir = null; if (!Path.Exists(said) && Game.Find(said) is { } named) g = named; else (g, dir) = GameFinder.Which(said);
+            if (g != Game.Now) p = CrazyBirdMod.Core.Profile.Load(g, out _); dir ??= GameFinder.IsGame(p.GamePath, g) ? p.GamePath : GameFinder.Find(g); if (dir != p.GamePath && dir != null) { p.GamePath = dir; p.Save(); } g.Remember();
+        }
+        bool there = GameFinder.IsGame(p.GamePath, g);
+        if (a.Json) Program.Print(new JsonObject { ["ok"] = there, ["id"] = g.Id, ["name"] = g.Name, ["game"] = there ? p.GamePath : null, ["mods"] = CrazyBirdMod.Core.Profile.ModsDir, ["games"] = new JsonArray(Game.All.Select(x => (JsonNode)x.Id).ToArray()) });
+        else { Out.WriteLine($"Game: {g.Name} ({g.Id}){(g != Game.Now ? ", from the next command on" : "")}\nFolder: {(there ? p.GamePath : "not found. Tell me where it is: cbm game \"C:\\folder of the game\"")}\nMods: {CrazyBirdMod.Core.Profile.ModsDir}"); foreach (var x in Game.All) if (x != g) Out.WriteLine($"Also there: {x.Name}, cbm game {x.Id}"); }
+        return there ? 0 : 1;
     }
 
     /// <summary>Splits a line the way a command prompt does. Quotes hold words together, also in the middle: base="Luke pilot".</summary>

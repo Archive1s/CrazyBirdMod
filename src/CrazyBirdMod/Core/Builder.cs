@@ -23,16 +23,19 @@ public sealed class BuildResult
 }
 
 /// <summary>
-/// Makes the modded copy of the game in Play\StarWarsII. Unchanged files are hard links to the installed game, so the
+/// Makes the modded copy of the game in the folder Play. Unchanged files are hard links to the installed game, so the
 /// copy takes almost no space. A linked file is always deleted before a new one is written in its place, which keeps
 /// the installed game untouched.
 /// </summary>
 public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<SpriteLibrary> spriteSource)
 {
     public const string Marker = ".crazybirdmod.json";
-    const string RuntimeVersion = "1.0";
+    const string RuntimeVersion = "1.1";
     /// <summary>Files of the game's licence check. Mods may not replace these.</summary>
-    static readonly string[] Protected = { "pc_drm.lua", "registrationdialog.lua", "settingswrapper.lua" };
+    static readonly string[] Protected = { "pc_drm.lua", "registrationdialog.lua", "registration_dialog.lua", "settingswrapper.lua", "game_settings_wrapper.lua", "trial_version_popup.lua" };
+
+    /// <summary>The parts of the game script in the order they are loaded. The first one is only for games that are older than Star Wars II.</summary>
+    static string[] Runtime => Game.Now == Game.StarWars ? ["core", "powers", "kit", "menu"] : ["classic", "core", "powers", "kit", "menu"];
 
     /// <summary>A level to try out. It becomes the first mod level, and startLevel can name it as "cbm_test".</summary>
     public Level Test { get; init; }
@@ -50,7 +53,7 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
     readonly HashSet<string> replacedSprites = new();
     SpriteLibrary pictures;
     SpriteLibrary Pictures => pictures ??= spriteSource();
-    readonly SheetWriter sheet = new();
+    readonly SheetWriter sheet = new(); int shapes;
     int birds, enemies, blocks, themes, levels, scripts, sounds, files;
 
     void Warn(string s) { if (!result.Warnings.Contains(s)) result.Warnings.Add(s); }
@@ -63,7 +66,7 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
     public BuildResult Build(string startLevel = null, IProgress<string> progress = null)
     {
         var time = Stopwatch.StartNew();
-        if (!GameFinder.IsGame(profile.GamePath)) throw new ModException("Choose your Angry Birds Star Wars II folder in Settings first.");
+        if (!GameFinder.IsGame(profile.GamePath)) throw new ModException($"Choose your {Game.Now.Name} folder in Settings first.");
         if (Copy.Running() != null) throw new ModException("The modded game is still running. Close it first.");
         result.Started = DateTime.UtcNow; result.Signature = Signature(startLevel); result.Frame = Signature(null, false);
         var marker = Path.Combine(play, Marker);
@@ -89,13 +92,14 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
         }
         if (Test?.Music != null && TestOf != null && TestOf.Sounds.Any(s => ItemId(s) == ModStore.Slug(Test.Music))) Test.Music = $"{TestOf.Id}_{ModStore.Slug(Test.Music)}";
         if (Test != null) mods.Insert(0, new JsonObject { ["id"] = "cbm", ["name"] = "Test", ["levels"] = new JsonArray(AddLevel("cbm_test", Test, "Test", TestOf)) });
-        config["mods"] = mods;
+        config["mods"] = mods; if (Game.Now != Game.StarWars) AddGround();
         if (sheet.Count > 0)
         {
             progress?.Report("Packing pictures");
-            config["sheets"] = new JsonArray(sheet.Write(Path.Combine(play, "data", "images", "pc"), "CBM_SHEET").Select(s => (JsonNode)s).ToArray());
+            config["sheets"] = new JsonArray(sheet.Write(Game.Now.PicturesIn(play), "CBM_SHEET").Select(s => (JsonNode)s).ToArray());
         }
         AddTools(config);
+        if (Catalog.Same.Count > 0) config["same"] = new JsonObject(Catalog.Same.Where(s => Catalog.Blocks.ContainsKey(s.Value)).Select(s => KeyValuePair.Create(s.Key, (JsonNode)s.Value)));
         config["spriteGroups"] = new JsonObject(Catalog.SpriteGroups.Select(g => KeyValuePair.Create(g.Key, (JsonNode)g.Value)));
         if (startLevel != null) config["autoLevel"] = startLevel; if (Trial != null) config["trial"] = Trial.DeepClone();
         WriteRuntime(config);
@@ -104,7 +108,7 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
         void Add(List<string> l, int n, string one, string many) { if (n > 0) l.Add($"{n} {(n == 1 ? one : many)}"); }
         var parts = new List<string>();
         Add(parts, birds, "bird", "birds"); Add(parts, enemies, "enemy", "enemies"); Add(parts, blocks, "block", "blocks"); Add(parts, levels, "level", "levels"); Add(parts, themes, "theme", "themes");
-        Add(parts, scripts, "script", "scripts"); Add(parts, sheet.Count, "picture", "pictures"); Add(parts, sounds, "sound", "sounds"); Add(parts, files, "game file", "game files");
+        Add(parts, scripts, "script", "scripts"); Add(parts, sheet.Count - shapes, "picture", "pictures"); Add(parts, sounds, "sound", "sounds"); Add(parts, files, "game file", "game files");
         result.Summary = parts.Count == 0 ? "No mods switched on" : "Added " + string.Join(", ", parts);
         File.WriteAllText(marker, JsonSerializer.Serialize(result));
         result.Seconds = time.Elapsed.TotalSeconds;
@@ -133,7 +137,7 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
     }
 
     /// <summary>Starts the modded copy made by Build.</summary>
-    public static Process Launch() => HiddenGame.Begin(GameCopy.Main);
+    public static Process Launch() => HiddenGame.Begin(GameCopy.Main, Environment.GetEnvironmentVariable("CBM_ASIDE") == null ? 0 : 1);
 
     // ---- instance folder ----------------------------------------------------------------------
 
@@ -143,7 +147,7 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
         void Add(string s) => h.AppendData(Encoding.UTF8.GetBytes(s + "\n"));
         void Stat(string f) { var i = new FileInfo(f); Add($"{f}|{i.Length}|{i.LastWriteTimeUtc.Ticks}"); }
         Add(RuntimeVersion); if (levels) { Add(startLevel ?? ""); Add(Test?.ToJson().ToJsonString() ?? ""); Add(Trial?.ToJsonString() ?? ""); }
-        foreach (var r in new[] { "core.lua", "powers.lua", "menu.lua", "trial.lua" }) Add(Catalog.Resource(r));
+        foreach (var r in Runtime.Append("trial")) Add(Catalog.Resource(r + ".lua"));
         Stat(Path.Combine(profile.GamePath, GameFinder.Exe)); Stat(Path.Combine(profile.GamePath, "data", "scripts_common", "gamelogic.lua"));
         Add(JsonSerializer.Serialize(new { profile.Width, profile.Height, profile.Fullscreen, profile.MenuKey, profile.Hotkeys, profile.Features, profile.TuneBlocks, profile.TuneMaterials, profile.ModSettings }));
         foreach (var m in enabled)
@@ -192,15 +196,17 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
 
     static readonly Dictionary<string, string> Prefix = new() { ["birds"] = "CBMBird_", ["enemies"] = "LEVELGOAL_CBM_", ["blocks"] = "CBM_BLOCK_", ["themes"] = "cbm_" };
     static string ItemId(string file) => ModStore.Slug(Path.GetFileNameWithoutExtension(file));
+    /// <summary>What a bird, enemy or block of a mod is called inside the game.</summary>
+    public static string DefOf(string kind, Mod m, string file) => Prefix[kind] + m.Id + "_" + ItemId(file);
 
     // Name, size and surface of everything a mod adds, before any level asks for them.
     void RegisterNames(Mod m)
     {
-        foreach (var (kind, prefix) in Prefix)
+        foreach (var (kind, _) in Prefix)
             foreach (var f in m.Items(kind))
             {
-                var def = objects[$"{kind}/{m.Id}/{ItemId(f)}"] = prefix + m.Id + "_" + ItemId(f); JsonObject x; try { x = Json.ReadObject(f); } catch (Exception e) when (e is JsonException or IOException) { continue; }
-                var basis = x.Text("base", kind switch { "birds" => "QuiGon", "enemies" => "LEVELGOAL_PIG_BATTLEDROID", "blocks" => "BLOCK_WOOD_2X2_1", _ => "theme_naboo_surface_2" });
+                var def = objects[$"{kind}/{m.Id}/{ItemId(f)}"] = DefOf(kind, m, f); JsonObject x; try { x = Json.ReadObject(f); } catch (Exception e) when (e is JsonException or IOException) { continue; }
+                var basis = x.Text("base", kind switch { "birds" => Game.Now.Bird, "enemies" => Game.Now.Enemy, "blocks" => Game.Now.Block, _ => Game.Now.Scenery }); basis = Game.Same(basis);
                 if (kind == "themes") { grounds[def] = Catalog.Scenery.GetValueOrDefault(basis)?.Texture; continue; }
                 basis = Catalog.Characters.FirstOrDefault(c => c.Id == basis)?.Def ?? basis; if (!Catalog.Blocks.TryGetValue(basis, out var b)) continue;
                 double k = x.Num("size", 1); sizes[def] = (b.W * k, b.H * k); bases[def] = basis;
@@ -219,6 +225,7 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
         if (string.IsNullOrEmpty(id)) return null;
         if (Catalog.Blocks.ContainsKey(id)) return id;
         if (Catalog.Characters.FirstOrDefault(c => c.Id == id) is { } ch) return ch.Def;
+        if (Catalog.Same.TryGetValue(id, out var same)) return same == "" ? "" : Resolve(m, same);
         var x = Regex.Match(id, @"^(bird|enemy|block|theme):(?:([^/]+)/)?(.+)$");
         if (!x.Success) return null;
         var kind = x.Groups[1].Value switch { "bird" => "birds", "enemy" => "enemies", "block" => "blocks", _ => "themes" };
@@ -306,7 +313,7 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
         {
             if (ReadItem(m, f) is not { } x) continue;
             var id = ItemId(f);
-            var c = Catalog.Characters.FirstOrDefault(c => c.Id == x.Text("base", "QuiGon"));
+            var from = Game.Same(x.Text("base", Game.Now.Bird)); var c = Catalog.Characters.FirstOrDefault(c => c.Id == from);
             if (c == null) { Warn($"{m.Name}: {id} is based on {x.Text("base")}, which isn't a character."); continue; }
             x["base"] = c.Id; Common(x, id, "birds");
             if (x.Text("ability") is { } mine && Library.Own(m, "birds").Any(p => p.Id == mine)) x["ability"] = $"{m.Id}_{mine}";
@@ -319,7 +326,7 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
         foreach (var f in m.Items("enemies"))
         {
             if (ReadItem(m, f) is not { } x) continue;
-            var id = ItemId(f); var b = x.Text("base", "LEVELGOAL_PIG_BATTLEDROID");
+            var id = ItemId(f); var b = Game.Same(x.Text("base", Game.Now.Enemy));
             if (!Catalog.Blocks.TryGetValue(b, out var info) || !info.Goal) { Warn($"{m.Name}: {id} is based on {b}, which isn't an enemy."); continue; }
             x["base"] = b; Common(x, id, "enemies"); AddBody(m, x, id, "ENEMY", info, used, false);
             list.Add(x); enemies++;
@@ -328,9 +335,13 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
         foreach (var f in m.Items("blocks"))
         {
             if (ReadItem(m, f) is not { } x) continue;
-            var id = ItemId(f); var b = x.Text("base", "BLOCK_WOOD_2X2_1");
+            var id = ItemId(f); var b = Game.Same(x.Text("base", Game.Now.Block));
             if (!Catalog.Blocks.TryGetValue(b, out var info)) { Warn($"{m.Name}: {id} is based on {b}, which doesn't exist."); continue; }
             x["base"] = b; Common(x, id, "blocks"); AddBody(m, x, id, "BLOCK", info, used, true);
+            if (Game.Now != Game.StarWars && info.Themed && x["sprites"] == null && x.Num("size", 1) is var big && big != 1)
+            {
+                var name = $"CBM_BLOCK_{m.Id}_{id}_GROUND".ToUpperInvariant(); sheet.Add(name, GroundShape(Math.Min(2000, info.W / info.Scale * 20 * big), Math.Min(2000, info.H / info.Scale * 20 * big))); x["sprites"] = new JsonObject { ["normal"] = name }; x["detail"] = big; // the shape already has the new size
+            }
             list.Add(x); blocks++;
         }
         o["blocks"] = list; list = new JsonArray();
@@ -338,10 +349,18 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
         {
             if (ReadItem(m, f) is not { } x) continue;
             var id = ItemId(f);
-            x["id"] = objects[$"themes/{m.Id}/{id}"]; x["base"] ??= "theme_naboo_surface_2";
+            x["id"] = objects[$"themes/{m.Id}/{id}"]; x["base"] = Catalog.Themes.Contains(x.Text("base", "")) ? x.Text("base") : Game.Now.Scenery;
             if (x.Text("music") is { } music) x["music"] = Sound(music);
+            int n = 0;
             foreach (var l in (x["layers"] as JsonArray ?? []).OfType<JsonObject>())
-                if (l.Text("image") is { } image) { l["sprite"] = SpriteName(m, image); l.Remove("image"); }
+                if (l.Text("image") is { } image)
+                {
+                    n++; l["sprite"] = SpriteName(m, image); l.Remove("image"); if (Game.Now == Game.StarWars) continue;
+                    // In Seasons a layer stands on the ground line, so how high the picture hangs is part of the picture.
+                    if (LoadArt(m, Path.Combine(m.Dir, "art", Path.GetFileName(image))) is not { } art) continue;
+                    if (art.PixelWidth > 2040 || art.PixelHeight > 2040) art = Imaging.Fit(art, 2040, 2040, false); if (l.Num("alpha", 1) is < 1 and var alpha) art = Imaging.Faded(art, alpha);
+                    var (scale, across, up) = Painter.Hung(l); var name = $"{l.Text("sprite")}_{id}_{n}".ToUpperInvariant(); sheet.Add(name, art, art.PixelWidth / 2, (int)Math.Round(art.PixelHeight / 2.0 + up)); l["sprite"] = name; l["scale"] = scale; l["offsetX"] = Math.Round(across);
+                }
             list.Add(x); themes++;
         }
         o["themes"] = list; list = new JsonArray();
@@ -373,13 +392,13 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
 
     JsonObject AddLevel(string id, Level level, string owner, Mod m)
     {
-        if (level.Theme.StartsWith("theme:", StringComparison.Ordinal)) level.Theme = Resolve(m, level.Theme) ?? "theme_naboo_surface_2";
-        else if (!Catalog.Themes.Contains(level.Theme)) { Warn($"{owner}: {level.Name} uses the scenery {level.Theme}, which doesn't exist."); level.Theme = "theme_naboo_surface_2"; }
+        if (level.Theme.StartsWith("theme:", StringComparison.Ordinal)) level.Theme = Resolve(m, level.Theme) ?? Game.Now.Scenery;
+        else if (!Catalog.Themes.Contains(level.Theme)) { if (!level.Theme.StartsWith("theme")) Warn($"{owner}: {level.Name} uses the scenery {level.Theme}, which doesn't exist."); level.Theme = Game.Now.Scenery; }
         var problems = new List<string>();
         var lua = level.ToLua(id, t => Resolve(m, t), Size, d => Surface(d, level.Theme), problems);
         foreach (var p in problems) Warn($"{owner}: {p}");
         Put(Path.Combine("data", "levels", "cbm", id + ".lua"), Rovio.EncodeScript(lua, id + ".lua"));
-        return new JsonObject { ["id"] = id, ["name"] = level.Name, ["side"] = level.Side, ["stars"] = new JsonArray(level.Stars.Select(s => (JsonNode)s).ToArray()), ["from"] = level.Source, ["music"] = level.Music, ["script"] = level.Script, ["groups"] = level.Groups?.DeepClone() };
+        return new JsonObject { ["id"] = id, ["name"] = level.Name, ["side"] = level.Side, ["floor"] = level.Ground, ["stars"] = new JsonArray(level.Stars.Select(s => (JsonNode)s).ToArray()), ["from"] = level.Source, ["music"] = level.Music, ["script"] = level.Script, ["groups"] = level.Groups?.DeepClone() };
     }
 
     public static string SpriteName(Mod m, string file) => $"CBM_{m.Id}_{ModStore.Slug(Path.GetFileNameWithoutExtension(file))}".ToUpperInvariant();
@@ -392,6 +411,20 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
         name ??= state == "normal" ? id + ".png" : $"{id}_{state}.png";
         var f = Path.GetFullPath(Path.Combine(m.Dir, "art", name));
         return f.StartsWith(Path.GetFullPath(m.Dir), StringComparison.OrdinalIgnoreCase) && File.Exists(f) ? f : null;
+    }
+
+    /// <summary>Seasons fills a shape with the ground of the scenery and never scales it, so there is one shape for every size of ground the loader uses.</summary>
+    void AddGround()
+    {
+        foreach (var b in Catalog.Blocks.Values.Where(b => b.Plain && b.Name.StartsWith("BLOCK_STATIC_", StringComparison.Ordinal))) // the long ones lie
+        {
+            sheet.Add("CBM_GROUND_" + b.Name[13..], GroundShape(Math.Max(b.W, b.H) / b.Scale * 20, Math.Min(b.W, b.H) / b.Scale * 20)); shapes++;
+        }
+    }
+    static BitmapSource GroundShape(double w, double h)
+    {
+        int x = (int)Math.Round(w), y = (int)Math.Round(h); double round = Math.Min(4, Math.Min(x, y) / 6.0);
+        return Imaging.Compose(x, y, dc => dc.DrawRoundedRectangle(System.Windows.Media.Brushes.White, null, new System.Windows.Rect(0, 0, x, y), round, round));
     }
 
     /// <summary>Resizes a mod's own pictures to fit the thing they are based on and lists them as sprites.</summary>
@@ -492,11 +525,11 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
     /// <summary>Built-in objects offered by the spawn lists.</summary>
     public static IEnumerable<(string Group, string Name, string Id)> SpawnList()
     {
-        foreach (var t in new[] { "BLOCK_TNT_3X3", "BLOCK_TNT_4X4", "BLOCK_TNT_4X4_ARMORED" }) yield return ("Explosives", Features.ObjectName(t), t);
+        foreach (var t in new[] { "BLOCK_TNT_3X3", "BLOCK_TNT_4X4", "BLOCK_TNT_4X4_ARMORED" }.Select(Game.Same).Distinct()) yield return ("Explosives", Features.ObjectName(t), t);
         foreach (var mat in new[] { "WOOD", "LIGHT", "ROCK" })
             foreach (var s in new[] { "2X2", "4X4", "1X4", "1X10", "2X4", "ROUND_4X4", "TRIANGLE_E_4X4" })
-                if (Catalog.Blocks.ContainsKey($"BLOCK_{mat}_{s}_1")) yield return ("Blocks", Features.ObjectName($"BLOCK_{mat}_{s}_1"), $"BLOCK_{mat}_{s}_1");
-        foreach (var b in Catalog.Blocks.Values.Where(b => b.Goal && b.Type == "circle" && b.Name.StartsWith("LEVELGOAL_", StringComparison.Ordinal) && !Catalog.OnlyAtStart.Contains(b.Name))) yield return ("Enemies", Features.ObjectName(b.Name), b.Name);
+                if (Game.Same($"BLOCK_{mat}_{s}_1") is var id && Catalog.Blocks.ContainsKey(id)) yield return ("Blocks", Features.ObjectName(id), id);
+        foreach (var b in Catalog.Blocks.Values.Where(b => b.Goal && b.Type == "circle" && !b.Hidden && b.Sprite != null && (b.Name.StartsWith("LEVELGOAL_", StringComparison.Ordinal) || !Game.Now.Sides) && !Catalog.OnlyAtStart.Contains(b.Name))) yield return ("Enemies", Features.ObjectName(b.Name), b.Name);
         foreach (var c in Catalog.Characters) yield return ("Birds and pigs", c.Name, c.Def);
     }
 
@@ -506,16 +539,11 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
         const string common = @"data\scripts_common\", cbm = @"data\scripts\cbm\";
         // The game's own script stays as it is under a new name; a small one that also starts the runtime takes its place.
         Put(common + "gamelogic_orig.lua", File.ReadAllBytes(Path.Combine(play, common + "gamelogic.lua")));
-        Script(common + "gamelogic.lua", """
-            loadLuaFile(commonScriptPath .. "/gamelogic_orig.lua", "", false, false)
-            loadLuaFile(scriptPath .. "/cbm/config.lua", "", false, false)
-            loadLuaFile(scriptPath .. "/cbm/core.lua", "", false, false)
-            loadLuaFile(scriptPath .. "/cbm/powers.lua", "", false, false)
-            loadLuaFile(scriptPath .. "/cbm/kit.lua", "", false, false)
-            loadLuaFile(scriptPath .. "/cbm/menu.lua", "", false, false)
-            CBM.startMods()
-            """ + (Trial == null ? "" : "\nloadLuaFile(scriptPath .. \"/cbm/trial.lua\", \"\", false, false)\n")); if (Trial != null) Script(cbm + "trial.lua", Catalog.Resource("trial.lua"));
-        foreach (var r in new[] { "core.lua", "powers.lua", "kit.lua", "menu.lua" }) Script(cbm + r, Catalog.Resource(r));
+        bool star = Game.Now == Game.StarWars; string more = star ? ", false, false" : ""; var start = new StringBuilder($"loadLuaFile(commonScriptPath .. \"/gamelogic_orig.lua\", \"\"{more})\n");
+        void Run(string part) => start.Append($"loadLuaFile(scriptPath .. \"/cbm/{part}.lua\", \"\"{more})\n");
+        Run("config"); foreach (var r in Runtime) { Run(r); Script(cbm + r + ".lua", Catalog.Resource(r + ".lua")); }
+        start.Append("CBM.startMods()\n"); if (Trial != null) { Run("trial"); Script(cbm + "trial.lua", Catalog.Resource("trial.lua")); } if (!star) start.Append("CBM_GAME.finish()\n");
+        Script(common + "gamelogic.lua", start.ToString());
         // Written in small steps, because one Lua function can only hold so many different values. A line that starts
         // with a bracket would continue the line before it, so every statement ends with a semicolon.
         var b = new StringBuilder("CBM_CONFIG = { mods = {} };\n");
@@ -548,7 +576,7 @@ public sealed class Builder(Profile profile, IReadOnlyList<Mod> enabled, Func<Sp
         var text = File.ReadAllText(Path.Combine(profile.GamePath, "config.lua"));
         void Set(string key, string value) => text = Regex.IsMatch(text, $@"(?m)^\s*{key}\s*=") ? Regex.Replace(text, $@"(?m)^\s*{key}\s*=.*$", $"{key} = {value}") : text + $"\n{key} = {value}";
         Set("product", Lua.Str(Copy.SaveName)); if (Copy.Hidden) Set("singleton", "false"); // several of them may run next to each other
-        Set("name", Lua.Str("CrazyBirdMod - Star Wars II"));
+        Set("name", Lua.Str("CrazyBirdMod - " + Game.Now.Short));
         Set("width", profile.Width.ToString()); Set("height", profile.Height.ToString()); Set("fullscreen", profile.Fullscreen ? "true" : "false");
         Put("config.lua", new UTF8Encoding(false).GetBytes(text));
     }

@@ -9,7 +9,7 @@
     <RollForward>LatestMajor</RollForward>
     <AssemblyName>cbm</AssemblyName>
     <RootNamespace>CrazyBirdMod.Console</RootNamespace>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <Company>CrazyBirdMod</Company>
     <Product>CrazyBirdMod</Product>
     <ApplicationIcon>..\CrazyBirdMod\Data\icon.ico</ApplicationIcon>
@@ -26,6 +26,7 @@
     <Compile Include="..\CrazyBirdMod\UI\ScriptHelp.cs" Link="Core\ScriptHelp.cs" />
     <EmbeddedResource Include="..\CrazyBirdMod\Runtime\*.lua" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\CrazyBirdMod\Data\catalog.json" LogicalName="catalog.json" />
+    <EmbeddedResource Include="..\CrazyBirdMod\Data\catalog_seasons.json" LogicalName="catalog_seasons.json" />
     <EmbeddedResource Include="Guide\*.txt" LogicalName="guide.%(Filename)" />
   </ItemGroup>
 </Project>

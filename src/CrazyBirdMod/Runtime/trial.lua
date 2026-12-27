@@ -5,7 +5,8 @@ local pairs, ipairs, type, tostring = g.pairs, g.ipairs, g.type, g.tostring
 local math, string, table = g.math, g.string, g.table
 local want = CBM_CONFIG.trial or {}
 -- Every bird leaves the slingshot at this speed and this far behind its middle, measured in the running game.
-local FULL, BACK = 4.06, 0.45
+local GAME, U = CBM_GAME or {}, CBM.U
+local FULL, BACK = GAME.full or 4.06, GAME.back or 0.45
 local id = want.level or "cbm_test"
 g.math.randomseed(want.seed or 1); for _ = 1, 5 do math.random() end
 
@@ -49,9 +50,9 @@ local function compare()
     if not o then say({ t = "gone", n = n })
     else
       local dx, dy, turn = o.x - p[1], o.y - p[2], ((o.angle or 0) - p[3] + math.pi) % (2 * math.pi) - math.pi
-      if dx * dx + dy * dy > 0.0036 or math.abs(turn) > 0.1 then
+      if dx * dx + dy * dy > 0.0036 * U * U or math.abs(turn) > 0.1 then
         local vx, vy = CBM.velocity(o)
-        say({ t = "moved", n = n, x = dx, y = dy, turn = turn, still = vx * vx + vy * vy < 0.0025 })
+        say({ t = "moved", n = n, x = dx / U, y = dy / U, turn = turn, still = vx * vx + vy * vy < 0.0025 * U * U })
       end
     end
   end
@@ -64,7 +65,7 @@ local function aim(def, x, y, high)
   local a = high and 1 or 0.5
   for _ = 1, 5 do
     local dx, up = x - (levelStartPosition.x - BACK * math.cos(a)), (levelStartPosition.y + BACK * math.sin(a)) - y
-    if fall < 0.05 or dx < 0.1 then a = math.atan2(up, dx)
+    if fall < 0.05 * U or dx < 0.1 * U then a = math.atan2(up, dx)
     else
       local root = v ^ 4 - fall * (fall * dx * dx + 2 * up * v * v)
       if root < 0 then return math.pi / 4, false end
@@ -85,8 +86,12 @@ local function shoot()
   local b = objects.world[currentBirdName]; if not b then return end
   local n = #try.shots + 1; local s = choose(b.definition, n); s.def, s.goals, s.score = b.definition, #CBM.enemiesAlive(), score or 0
   s.dx, s.dy = -math.cos(s.a) * s.pull, math.sin(s.a) * s.pull; try.shots[n] = s
-  g_savedBirdShotData = { x = levelStartPosition.x + s.dx, y = levelStartPosition.y + s.dy }
-  GameScene.relaunchBird(menuManager:getRoot()); try.bird, try.flight, try.wait = flyingBird, 0, 0
+  if GAME.shoot then GAME.shoot(s.a, s.pull)
+  else
+    g_savedBirdShotData = { x = levelStartPosition.x + s.dx, y = levelStartPosition.y + s.dy }
+    GameScene.relaunchBird(menuManager:getRoot())
+  end
+  try.bird, try.flight, try.wait = flyingBird, 0, 0
 end
 -- Pretends to click on a point of the level during the next frame.
 local click
@@ -135,18 +140,18 @@ local function step(dt)
     local b = try.bird
     if b then
       try.flight = try.flight + dt; local s = try.shots[#try.shots]
-      if not s.speed and try.flight > 0.05 and CBM.alive(b) then local vx, vy = CBM.velocity(b); s.speed = math.sqrt(vx * vx + (vy - CBM.fall() * try.flight) ^ 2); if s.speed > 2 and s.pull == 1 then fullOf[s.def] = math.min(4.79, s.speed) end end
-      if want.path and CBM.alive(b) and try.flight >= 0.25 * (s.steps or 1) then s.steps = (s.steps or 1) + 1; say({ t = "path", sx = levelStartPosition.x, sy = levelStartPosition.y, n = #try.shots, f = try.flight, x = b.x, y = b.y, hit = b.hasCollided or b.collision or false }) end
+      if not s.speed and try.flight > 0.05 and CBM.alive(b) then local vx, vy = CBM.velocity(b); s.speed = math.sqrt(vx * vx + (vy - CBM.fall() * try.flight) ^ 2); if s.speed > 2 * U and s.pull == 1 then fullOf[s.def] = math.min(GAME.fastest or 4.79, s.speed) end end
+      if want.path and CBM.alive(b) and try.flight >= 0.25 * (s.steps or 1) then s.steps = (s.steps or 1) + 1; say({ t = "path", sx = levelStartPosition.x / U, sy = levelStartPosition.y / U, n = #try.shots, f = try.flight, x = b.x / U, y = b.y / U, hit = b.hasCollided or b.collision or false }) end
       if s.use and not s.used and try.flight > s.use and CBM.alive(b) and birdSpecialtyAvailable then
-        local o = CBM.nearestEnemy(b.x, b.y); s.used = try.flight; click = o and { o.x, o.y } or s.aim or { b.x + 1, b.y }
+        local o = CBM.nearestEnemy(b.x, b.y); s.used = try.flight; click = o and { o.x, o.y } or s.aim or { b.x + U, b.y }
       end
       if want.photos and try.n == 1 and not s.photo and try.flight > 2.2 then s.photo = true; photo("shot" .. #try.shots) end
     end
     -- The game would already allow the next shot, but a player waits to see what the last one did.
     local busy = b and CBM.alive(b) and try.flight < 9
     if busy then
-      local vx, vy = CBM.velocity(b); try.calm = vx * vx + vy * vy < 0.02 and (try.calm or 0) + dt or 0
-      if try.calm > 0.4 or b.x > 40 or b.x < -40 or b.y > 3 then busy = false end
+      local vx, vy = CBM.velocity(b); try.calm = vx * vx + vy * vy < 0.02 * U * U and (try.calm or 0) + dt or 0
+      if try.calm > 0.4 or b.x > 40 * U or b.x < -40 * U or b.y > 3 * U then busy = false end
     end
     if #CBM.enemiesAlive() == 0 and try.wait < 12 then return end -- the game is about to notice
     if currentBirdName and birdReady and not birdSelected and try.wait > 0.4 and not busy then try.calm = 0; return shoot() end
@@ -157,7 +162,7 @@ CBM.on("update", function(dt)
   if phase == "off" or phase == "boot" or phase == "loading" then real = real + (CBM.realDt or dt); if phase == "loading" and real > 20 then say({ t = "broken", why = "the level doesn't start" }); go("off") end return end
   clock, real = clock + dt, real + (CBM.realDt or dt)
   -- Pages that open by themselves would stop everything.
-  local r = menuManager and menuManager:getRoot(); local h = r and r:getChild("gameHud"); local p = h and h:getChild("pausePage")
+  local r = menuManager and not GAME.id and menuManager:getRoot(); local h = r and r:getChild("gameHud"); local p = h and h:getChild("pausePage")
   if p and p.visible then p:hidePage() end
   if want.view and gameCamera then g.pcall(function() gameCamera:setViewToCamera(want.view) end) end
   step(dt)

@@ -65,7 +65,7 @@ public sealed class LevelText
         // Everything else depends on these, so they count wherever they are written.
         foreach (var n in body) if (Header(n)) continue;
         var site = new Site(level, false); level.Birds.Clear(); var vars = new Vars();
-        foreach (var n in body) if (Header(n)) Guard(n, () => Head(n)); if (level.Birds.Count == 0) level.Birds.AddRange(level.Side == "dark" ? new[] { "DarthMaul", "DarthVader", "BobaFett" } : new[] { "QuiGon", "ObiWan", "Yoda" });
+        foreach (var n in body) if (Header(n)) Guard(n, () => Head(n)); if (level.Birds.Count == 0) level.Birds.AddRange(level.Side == "dark" ? new[] { "DarthMaul", "DarthVader", "BobaFett" } : Game.Now.Birds);
         scene = painter.GetScene(level.Theme); Do(body.Where(n => !Header(n)).ToList(), site, vars);
         level.Stars ??= Architect.Scores(level); if (script.Length > 0)
         {
@@ -81,7 +81,7 @@ public sealed class LevelText
         catch (Exception e) when (e is FormatException or InvalidOperationException or JsonException or OverflowException) { Problem(n.Line, e.Message); }
     }
 
-    static readonly Regex HeaderLine = new(@"^\s*(name|side|scenery|theme|music|birds|gravity|floor|stars|sling|source|world)\s*:\s*(.*)$", RegexOptions.IgnoreCase);
+    static readonly Regex HeaderLine = new(@"^\s*(name|side|scenery|theme|music|birds|gravity|floor|water|stars|sling|source|world)\s*:\s*(.*)$", RegexOptions.IgnoreCase);
     // The colon may be missing where nothing else can be meant.
     static readonly Regex LooseLine = new(@"^\s*(name|side|scenery|theme|music|birds|stars|sling|source|world)\s+(?![=+\-]|at\b)(\S.*)$|^\s*(gravity)\s+(-?[\d.]+)\s*$|^\s*(floor)\s+(yes|no|on|off|true|false)\s*$", RegexOptions.IgnoreCase);
     static bool Header(Node n) => n.Words.Count == 2 && n.Words[0].EndsWith(':');
@@ -171,10 +171,12 @@ public sealed class LevelText
         switch (k)
         {
             case "name": level.Name = v; break;
+            case "side" when !Game.Now.Sides: break; // here it is always birds against pigs
             case "side": level.Side = v.ToLowerInvariant() switch { "light" or "birds" or "bird side" => "light", "dark" or "pigs" or "pork side" or "pig side" => "dark", _ => throw new Mistake("The side is light (birds against pigs) or dark (pigs against birds).") }; break;
             case "scenery": case "theme": level.Theme = find.Scenery(v) ?? throw new Mistake($"There is no scenery called {v}.{find.Like("scenery", v)}"); break;
             case "music": level.Music = v.Equals("none", StringComparison.OrdinalIgnoreCase) ? null : find.Music(v) ?? throw new Mistake($"There is no music called {v}.{find.Like("music", v)}"); break;
-            case "gravity": level.Gravity = Math.Clamp(Value(v, new Vars()), -5, 10) * 1.7; break;
+            case "gravity": level.Gravity = Math.Clamp(Value(v, new Vars()), -5, 10) * Game.Now.Gravity; break;
+            case "water" when !Game.Now.Sides: if (v.ToLowerInvariant() is "no" or "none") level.Water = null; else { double high = Value(v, new Vars()); if (high is < 0 or > 50) throw new Mistake("The water is how high it stands above the ground, such as 2.4."); level.Water = high; } break;
             case "floor": level.Ground = YesNo(); break;
             case "stars": if (v.Equals("auto", StringComparison.OrdinalIgnoreCase)) break; { var s = Regex.Matches(v.Replace(",", " "), @"\d+").Select(m => int.Parse(m.Value)).ToArray(); if (s.Length != 2 || s[0] > s[1]) throw new Mistake("Write the scores for two and three stars, such as 40000 65000, or auto."); level.Stars = s; } break;
             case "sling": { var w = Words(v); if (w.Count is 0 or > 2) throw new Mistake("Write where the slingshot stands: x, and the height if it isn't 0."); level.SlingX = Value(w[0], new Vars()); level.SlingY = w.Count > 1 ? -Value(w[1], new Vars()) : 0; } break;
@@ -385,7 +387,7 @@ public sealed class LevelText
 
     string Find(string name)
     {
-        if (Key(name) is "enemy" or "enemies") return level.Side == "dark" ? "LEVELGOAL_BIRD_SHOCKTROOPER" : "LEVELGOAL_PIG_BATTLEDROID";
+        if (Key(name) is "enemy" or "enemies") return level.Side == "dark" ? "LEVELGOAL_BIRD_SHOCKTROOPER" : Game.Now.Enemy;
         return find.Piece(name) ?? throw new Mistake($"There is no piece or building called {name}.{find.Like("piece", name, Architect.Kinds.Select(k => k.Id).Concat(buildings.Values.Select(b => b.Name)))}");
     }
     bool Known(string name) => Key(name) is "enemy" or "enemies" || buildings.ContainsKey(Key(name)) || Kind(name) != null || find.Piece(name) != null || find.Building(name) != null;
@@ -713,9 +715,9 @@ public sealed class LevelText
     public static string Write(Level l, Finder find, Painter painter)
     {
         var b = new StringBuilder(); static string N(double v) => (Math.Round(v, 4) + 0.0).ToString("0.####", CultureInfo.InvariantCulture); void H(string k, string v) => b.Append(k).Append(": ").Append(v).Append('\n'); var scene = painter.GetScene(l.Theme);
-        H("name", l.Name); H("side", l.Side); H("scenery", find.WriteScenery(l.Theme)); if (l.Music != null) H("music", find.WriteMusic(l.Music));
+        H("name", l.Name); if (Game.Now.Sides) H("side", l.Side); H("scenery", find.WriteScenery(l.Theme)); if (l.Music != null) H("music", find.WriteMusic(l.Music));
         var birds = new List<string>(); for (int i = 0; i < l.Birds.Count;) { int n = i; while (n < l.Birds.Count && l.Birds[n] == l.Birds[i]) n++; birds.Add(find.WriteBird(l.Birds[i]) + (n - i > 1 ? $" x{n - i}" : "")); i = n; } if (birds.Count > 0) H("birds", string.Join(", ", birds));
-        if (l.Gravity != 1.7) H("gravity", N(l.Gravity / 1.7)); if (!l.Ground) H("floor", "no"); if (l.SlingX != 0 || l.SlingY != 0) H("sling", $"{N(l.SlingX)} {N(-l.SlingY)}"); H("stars", $"{l.Stars[0]} {l.Stars[1]}"); if (l.Source != null) H("source", l.Source); if (l.World is { Count: > 0 }) H("world", l.World.ToJsonString()); b.Append('\n');
+        if (l.Gravity != Game.Now.Gravity) H("gravity", N(l.Gravity / Game.Now.Gravity)); if (!l.Ground) H("floor", "no"); if (l.SlingX != 0 || l.SlingY != 0) H("sling", $"{N(l.SlingX)} {N(-l.SlingY)}"); H("stars", $"{l.Stars[0]} {l.Stars[1]}"); if (l.Source != null) H("source", l.Source); if (l.World is { Count: > 0 }) { var world = l.World.DeepClone().AsObject(); if (l.Water != null && Game.Now != Game.StarWars) { world.Remove("water"); world.Remove("waterLevel"); } if (world.Count > 0) H("world", world.ToJsonString()); } if (l.Water is { } water && Game.Now != Game.StarWars) H("water", N(water)); b.Append('\n');
         var used = l.Joints.OfType<JsonObject>().SelectMany(j => new[] { j.Text("end1"), j.Text("end2") }).ToHashSet(); if (l.Script != null && l.Groups != null) foreach (var (_, m) in l.Groups) if (m is JsonArray list) foreach (var x in list) used.Add((string)x); var label = new Dictionary<string, string>(); var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var left = new HashSet<LevelObject>(); string Label(LevelObject o) { if (label.TryGetValue(o.Name, out var n)) return n; var stem = Regex.Replace(find.Write(o.Type).Split(' ')[0], "[^a-z]", ""); if (stem.Length is 0 or > 12 || Option.Contains(stem) || Back(stem)) stem = "p"; for (int i = 1; !taken.Add(n = stem + i); i++) { } return label[o.Name] = n; }
         foreach (var o in l.Objects)

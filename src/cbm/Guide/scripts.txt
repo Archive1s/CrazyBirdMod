@@ -10,7 +10,8 @@ EVENTS      CBM.on(name, function), in a level's script just on(...)
   levelStart(name)   levelEnd(name)   update(dt)   draw()   launch(bird)   ability(bird)
   birdHit(bird, other, force)   enemyDestroyed(enemy)   ready()   data(blockTable)
 
-OBJECTS     have name, definition, x, y, angle, strength, density. y grows downwards here, the floor is 0: 1 high is y = -1.
+OBJECTS     have name, definition, x, y, angle, strength, density. y grows downwards here, the floor is 0: [[1 high is y = -1.||1 high is y = -10,
+  because the game counts ten times finer than the level language. CBM.U is 10 here and 1 in Star Wars II.]]
   flyingBird is the bird in the air, or nil. objects.world[name] is every object, levelGoals the enemies, score the points.
 
 LEVEL SCRIPTS ONLY
@@ -40,5 +41,7 @@ GOOD TO KNOW
   - Inside birdHit, hit and other moments of a collision don't change the physics at once: CBM.later(function() ... end).
   - Never call the game from inside a coroutine, it closes. CBM.after and CBM.task do the same job.
   - Objects can be gone a moment later. Ask CBM.alive(o) before you use one again.
+  - For a mod that works in every game write lengths and speeds times CBM.U, and ask CBM.game ("sw2", "seasons") for the rest.
+    Names such as BLOCK_WOOD_4X4_1 or BLOCK_TNT_3X3 work in all games.
   - Give a spawned object a picture the game knows: use names from cbm list, or your mod's "block:my_block".
   - io and debug don't exist. The game stands still while its window isn't in front.

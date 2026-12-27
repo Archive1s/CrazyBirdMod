@@ -54,12 +54,13 @@ public sealed partial class LevelEditor
     void LevelPanel()
     {
         Head("Level"); var name = Ui.Input(level.Name, null, s => { if (s.Trim() != "") { level.Name = s.Trim(); merge = "name"; Commit(); } }).Name("Name"); Put(Ui.V(3, Ui.Text("Name", 12.5, soft: true), name), 6);
-        Choose("Side", new[] { ("light", "Birds against pigs"), ("dark", "Pigs against birds") }, level.Side, v => { Whole(() => level.Side = v); });
+        if (Game.Now.Sides) Choose("Side", new[] { ("light", "Birds against pigs"), ("dark", "Pigs against birds") }, level.Side, v => { Whole(() => level.Side = v); });
         var label = Ui.Text(SceneryName(), 13, wrap: false); label.VerticalAlignment = VerticalAlignment.Center; var picture = new Image { Height = 56, Width = 99, Stretch = Stretch.UniformToFill }; RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality); var theme = level.Theme; Thumbs.Run(() => painter.ScenePicture(theme, 198, 112), b => picture.Source = b);
         var scenery = Ui.Button(null, () => { if (Picker.Show("Scenery", CreatePage.Sceneries(mod), level.Theme) is { } t) { Whole(() => level.Theme = t); ShowPanel(); } }); scenery.Content = Ui.Cols("auto *", picture, label.Pad(10)); scenery.Padding = new Thickness(5); scenery.HorizontalAlignment = HorizontalAlignment.Stretch; scenery.HorizontalContentAlignment = HorizontalAlignment.Stretch; Put(Ui.V(3, Ui.Text("Scenery", 12.5, soft: true), scenery.Name("Scenery")), 10);
         var tunes = Names.Tunes.Select(t => (t, Names.Tune(t)));
         Choose("Music", new[] { ("", "The scenery's own") }.Concat(mod.Sounds.Select(f => (ModStore.Slug(Path.GetFileNameWithoutExtension(f)), Path.GetFileNameWithoutExtension(f)))).Concat(tunes), level.Music ?? "", v => { level.Music = v == "" ? null : v; Commit(); });
-        Toggle("Solid floor", level.Ground, on => Whole(() => level.Ground = on)); Slide("Gravity", "1.7 is normal. 0 lets everything float.", 0, 6, .05, 1.7, () => level.Gravity, v => level.Gravity = v, true);
+        Toggle("Solid floor", level.Ground, on => Whole(() => level.Ground = on)); Slide("Gravity", $"{Game.Now.Gravity.ToString(System.Globalization.CultureInfo.InvariantCulture)} is normal. 0 lets everything float.", 0, 6, .05, Game.Now.Gravity, () => level.Gravity, v => level.Gravity = v, true);
+        if (!Game.Now.Sides) Slide("Water", "How high it stands. 0 is a level without water.", 0, 12, .1, 0, () => level.Water ?? 0, v => level.Water = v <= 0 ? null : v, true);
 
         Head(level.Side == "dark" ? "Pigs to shoot" : "Birds to shoot"); var team = new StackPanel(); void Team() { team.Children.Clear(); for (int i = 0; i < level.Birds.Count; i++) team.Children.Add(Shooter(i, Team)); } Team(); Put(team, 6);
         Put(Wide("Add one", () => { if (Shooters() is { } id) { Whole(() => level.Birds.Add(id)); Team(); } }, "\uE710"), 8);
@@ -70,7 +71,7 @@ public sealed partial class LevelEditor
         checks = new StackPanel(); Put(checks); ShowChecks();
     }
     string SceneryName() => level.Theme.StartsWith("theme:") ? Picker.NameOf(mod, level.Theme) : Catalog.ThemeName(level.Theme);
-    string Shooters(string now = null) => Picker.Show("Choose one", Picker.Own(State.Mods.OrderBy(m => m.Id == mod.Id ? 0 : 1), mod, "birds").Concat(Picker.Characters().OrderBy(c => c.Group.StartsWith(level.Side == "dark" ? "Pork" : "Bird") ? 0 : 1)), now);
+    string Shooters(string now = null) => Picker.Show("Choose one", Picker.Own(State.Mods.OrderBy(m => m.Id == mod.Id ? 0 : 1), mod, "birds").Concat(Picker.Characters().OrderBy(c => c.Group == null || c.Group.StartsWith(level.Side == "dark" ? "Pork" : "Bird") ? 0 : 1)), now);
     FrameworkElement Shooter(int i, Action again)
     {
         var id = level.Birds[i]; var own = id.Contains(':') ? Picker.Own(State.Mods, mod, "birds").FirstOrDefault(p => p.Id == id) : null; var c = Catalog.Characters.FirstOrDefault(c => c.Id == id); var name = Ui.Text(own?.Name ?? c?.Name ?? Picker.NameOf(mod, id), 13, wrap: false); name.VerticalAlignment = VerticalAlignment.Center;
@@ -109,7 +110,7 @@ public sealed partial class LevelEditor
         if (look.Image != null && !look.Veil) { var i = new Image { Source = look.Image, Width = 52, Height = 52, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Put(Ui.Cols("52 *", i, title.Pad(12))); } else Put(title);
         Tools(("\uE8AB", "Swap for something else", Swap, true), ("\uE8C8", "Put a copy right beside it (Ctrl+D)", Duplicate, true), ("\uE7AD", "Turn by 90° (Shift+E)", () => canvas.TurnBy(Math.PI / 2), true), ("\uE89F", "Mirror (M)", Mirror, true), ("\uE74B", "Let it fall until it lands (G)", Fall, !look.Area && !look.Veil), ("\uE74D", "Delete", Delete, true));
         Numbers(Number("Across", () => o.X, v => o.X = v), Number("Up", () => -o.Y, v => o.Y = -v), Number("Turn", () => Math.Round(o.Angle * 180 / Math.PI, 2), v => o.Angle = LevelCanvas.Wrap(v * Math.PI / 180), 15));
-        if (info.Themed) Surface();
+        if (info.Themed && Game.Now.Sides) Surface();
         if (info.Explodes) { Head("Explosion"); void S(string key, string label, string about, double max, double step) { double n = info.Extras.Num(key, 0); Slide(label, about, 0, Math.Max(max, n), step, n, () => o.Extra.Num(key, n), v => Extra(o)[key] = v); } S("explosionForce", "Blast", "How hard it throws things.", 60, .5); S("explosionRadius", "Reach", "How far the blast goes.", 8, .1); S("explosionDamage", "Damage", null, 1000, 10); S("explosionDamageRadius", "Damage reach", null, 8, .1); }
         if (look.Area || look.Veil) Region(o, look);
         if (info.Patterns > 1) { Head("Laser"); Choose("Shoots", new[] { ("1", "Three, then a break"), ("2", "Two, then a break"), ("3", "One, then a break"), ("4", "Without a break") }.Take(info.Patterns), ((int)o.Extra.Num("shotPattern", 1)).ToString(), v => Edit(() => Extra(o)["shotPattern"] = int.Parse(v))); }
@@ -149,7 +150,7 @@ public sealed partial class LevelEditor
         Head($"{Sel.Count} things chosen"); Tools(("\uE8AB", "Swap for something else", Swap, true), ("\uE8C8", "Put a copy right beside them (Ctrl+D)", Duplicate, true), ("\uE7AD", "Turn by 90° (Shift+E)", () => canvas.TurnBy(Math.PI / 2), true), ("\uE89F", "Mirror (M)", Mirror, true), ("\uE74B", "Let them fall until they land (G)", Fall, true), ("\uE74D", "Delete", Delete, true));
         Head("Line up"); Tools(("\uE8E4", "Left edges", () => Align(0), true), ("\uE8E3", "Middles, one above the other", () => Align(1), true), ("\uE8E2", "Right edges", () => Align(2), true)); Tools(("r\uE8E4", "Tops", () => Align(3), true), ("r\uE8E3", "Middles, side by side", () => Align(4), true), ("r\uE8E2", "Bottoms", () => Align(5), true));
         if (Sel.Count > 2) Put(Ui.Cols("* 8 *", Wide("Space across", () => Spread(true)).Tip("The same gap between all of them, from left to right"), null, Wide("Space up", () => Spread(false)).Tip("The same gap between all of them, from top to bottom")), 6);
-        if (Sel.All(o => canvas.LookOf(o).Info.Themed)) Surface();
+        if (Game.Now.Sides && Sel.All(o => canvas.LookOf(o).Info.Themed)) Surface();
         Head("Join them");
         if (Sel.Count == 2)
         {

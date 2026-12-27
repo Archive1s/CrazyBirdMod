@@ -14,6 +14,9 @@ public static class Art
         ("normal", "Normal", "birds enemies blocks"), ("flying", "Flying", "birds"), ("action", "Power", "birds"), ("damaged", "Hurt", "birds enemies blocks"), ("blink", "Blinking", "birds enemies"), ("button", "Button", "birds"), ("portrait", "Portrait", "birds"),
     };
 
+    /// <summary>The ones the current game has a use for. Seasons, for example, has no buttons or portraits of birds.</summary>
+    public static IEnumerable<(string Id, string Name, string Kinds)> For(string kind) => States.Where(s => s.Kinds.Contains(kind) && (s.Id switch { "button" => Catalog.Characters.Any(c => c.Button != null), "portrait" => Catalog.Characters.Any(c => c.Portrait != null), _ => true }));
+
     /// <summary>Saves any picture as a .png the builder can use. trim removes empty edges, so the drawing fills the body.</summary>
     public static void Save(string from, string to, bool trim)
     {

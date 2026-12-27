@@ -9,9 +9,9 @@ obj/
 /Play/
 /Mods/
 /Compiled mods/
-/CrazyBirdMod.json
+/CrazyBirdMod*.json
 *.log
 
 # never upload the game
-/AngryBirdsStarWarsII/
+/AngryBirds*/
 *.msi
